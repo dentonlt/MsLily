@@ -14,8 +14,8 @@ This is a complete rewrite of MsLily, the original VSTO-based Word AddIn perform
 
 # Changes
 
-Sept-Oct 2026: recoding
-Nov 2026: 'alpha2'; code released via GitHub
+- Sept-Oct 2026: recoding
+- Nov 2026: 'alpha2'; code released via GitHub
 
 # Upcoming
 
