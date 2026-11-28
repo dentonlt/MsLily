@@ -2,7 +2,7 @@ _updated 2026 11 28 dentonlt_
 
 # MsLily2 [alpha2]
 
-MsLily2 is a Word AddIn for addiging music notation to documents using [lilypond](https://lilypond.org).
+MsLily2 is a Word AddIn for adding music notation to documents using [lilypond](https://lilypond.org).
 
 The AddIn provides a taskpane with a lilypond editor. To perform the render, this project provides a local server (.exe) that presents the taskpane to Word, receives and parses the user's lilypond code, calls lilypond, then crops the image appropriately before insertion.
 
