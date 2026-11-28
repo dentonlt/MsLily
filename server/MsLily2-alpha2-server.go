@@ -117,7 +117,7 @@ func main() {
 }
 
 /////
-// MARK: SERVER WRAPS
+// MARK: Server Wraps
 /////
 
 type statusRecorder struct {
@@ -166,7 +166,7 @@ func requestNoCaching(h http.Handler) http.Handler {
 }
 
 ////////
-// MARK: ARG SANITISER
+// MARK: Sanitiser
 ////////
 
 func filterArgList(arglist []string, outPath string, inPath string) bool {
@@ -216,7 +216,7 @@ func filterArgString(argstring string, outPath string, inPath string) bool {
 }
 
 //////
-// MARK:handleRequests
+// MARK: Response
 //////
 
 func validateOriginAndMethod(w http.ResponseWriter, r *http.Request) bool {
@@ -284,6 +284,7 @@ func readAndParse(w http.ResponseWriter, r *http.Request, postData *POSTCode, re
 	return true
 }
 
+// create temp dir, write user data to file, check argString is valid, call lilypond
 func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) (string, bool) {
 	// create private temp dir
 	//if tmp, err := os.MkdirTemp("", "render"); err != nil {
@@ -337,28 +338,6 @@ func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) (str
 	return tmp, true
 }
 
-func cropImage(w http.ResponseWriter, tmpDir string, resolution int, imgData *[]byte, croppedBuf *(bytes.Buffer)) bool {
-
-	// read & crop from file 'outPath' into buffer
-	outPath := filepath.Join(tmpDir, "score.png")
-	err := cropImageFile(outPath, croppedBuf, 0)
-	if err != nil {
-		http.Error(w, "cropImage(): error cropping image", http.StatusInternalServerError)
-		log.Printf("cropImage(): error when cropping: %v", err)
-		return false
-	}
-
-	// re-append pHYs chunk ... needed for image resolution
-	*imgData, err = encodeWithDPI(croppedBuf.Bytes(), float64(resolution))
-	if err != nil {
-		http.Error(w, "cropImage(): error appending header to image data", http.StatusInternalServerError)
-		log.Printf("cropImage(): error in encodeWithDPI(): %v", err)
-		return false
-	}
-
-	return true
-}
-
 // handle calls to /api/notes: read the POST body, write it to a temp file, run the external renderer, return the output.
 func handleRequests(w http.ResponseWriter, r *http.Request) {
 
@@ -381,15 +360,16 @@ func handleRequests(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// crop image. lilypond -dcrop bashes staff-spacing ... can't use it.
-	var imgData []byte
+
 	var croppedBuf bytes.Buffer
-	if !cropImage(w, tmpDir, resolution, &imgData, &croppedBuf) {
+	outPath := filepath.Join(tmpDir, "score.png")
+	if !cropImageFile(outPath, &croppedBuf, 0, resolution) {
 		return
 	}
 
 	// send data back to caller :)
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(POSTresponse{Message: "okay!", Image: imgData}); err != nil {
+	if err := json.NewEncoder(w).Encode(POSTresponse{Message: "okay!", Image: croppedBuf.Bytes()}); err != nil {
 		http.Error(w, "handleRequests(): JSON encoding error", http.StatusInternalServerError)
 		log.Printf("handleRequests(): error encoding JSON for response")
 	}
@@ -398,7 +378,7 @@ func handleRequests(w http.ResponseWriter, r *http.Request) {
 
 }
 
-// MARK: IMAGE CROP
+// MARK: Cropping
 
 // crop img to box non-background (non-transparent, non-white) pixels, plus pad.
 func getCroppedDimensions(img image.Image, pad int) image.Image {
@@ -435,35 +415,8 @@ func getCroppedDimensions(img image.Image, pad int) image.Image {
 	}).SubImage(rect)
 }
 
-// read file 'in', crop, write to buffer 'out'. When cropping, add 'pad' pixels of padding.
-func cropImageFile(in string, out *bytes.Buffer, pad int) error {
-
-	// open the source PNG file
-	f, err := os.Open(in)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-
-	// read PNG data into image.Image
-	img, err := png.Decode(f)
-	if err != nil {
-		return err
-	}
-
-	croppedImg := getCroppedDimensions(img, pad)
-	// log.Printf("cropImageFile(): generated cropped image with size %d x %d", croppedImg.Bounds().Max.X, croppedImg.Bounds().Max.Y)
-
-	// write cropped image to new file ...
-	err = png.Encode(out, croppedImg)
-	if err != nil {
-		log.Printf("cropImageFile(): error during png.Encode(): %v", err)
-	}
-	return err
-}
-
 // append pHYs chunk to image ... (req'd for recipient to correctly size/display the image)
-func encodeWithDPI(data []byte, dpi float64) ([]byte, error) {
+func encodeWithDPI(out *bytes.Buffer, data []byte, dpi float64) bool {
 
 	ppm := uint32(dpi/0.0254 + 0.5) // pixels per meter
 	// log.Printf("encodeWithDPI(): using %d ppm, %.2f dpi", ppm, dpi)
@@ -478,14 +431,57 @@ func encodeWithDPI(data []byte, dpi float64) ([]byte, error) {
 	chunk = binary.BigEndian.AppendUint32(chunk, crc32.ChecksumIEEE(body))
 
 	const afterIHDR = 8 + 25 // signature + IHDR chunk (4+4+13+4)
-	out := make([]byte, 0, len(data)+len(chunk))
-	out = append(out, data[:afterIHDR]...)
-	out = append(out, chunk...)
-	out = append(out, data[afterIHDR:]...)
-	return out, nil
+	final := make([]byte, 0, len(data)+len(chunk))
+	final = append(final, data[:afterIHDR]...)
+	final = append(final, chunk...)
+	final = append(final, data[afterIHDR:]...)
+
+	out.Reset()
+	out.Write(final)
+
+	return true
 }
 
-// MARK: MAKECERT
+// read file 'in', crop (add pad pixels), write to buffer 'out', encode w/ resolution
+func cropImageFile(in string, croppedBuf *bytes.Buffer, pad int, resolution int) bool {
+
+	// open the source PNG file
+	f, err := os.Open(in)
+	if err != nil {
+		log.Printf("cropImageFile(): error opening source file: %v", err)
+		return false
+	}
+	defer f.Close()
+
+	// read PNG data into image.Image
+	img, err := png.Decode(f)
+	if err != nil {
+		log.Printf("cropImageFile(): error decoding source image: %v", err)
+		return false
+	}
+
+	croppedImg := getCroppedDimensions(img, pad)
+	// log.Printf("cropImageFile(): generated cropped image with size %d x %d", croppedImg.Bounds().Max.X, croppedImg.Bounds().Max.Y)
+
+	// write cropped image to buffer
+	var tempBuf bytes.Buffer
+	err = png.Encode(&tempBuf, croppedImg)
+	if err != nil {
+		log.Printf("cropImageFile(): error during png.Encode(): %v", err)
+		return false
+	}
+
+	// re-append pHYs chunk ... needed for image resolution
+	if !encodeWithDPI(croppedBuf, tempBuf.Bytes(), float64(resolution)) {
+		log.Printf("cropImage(): error in encodeWithDPI(): %v", err)
+		return false
+	}
+
+	return true
+
+}
+
+// MARK: makeCert
 
 // makeCert writes a self-signed cert + key (PEM) valid for localhost / 127.0.0.1.
 func makeCert(certPath, keyPath string) error {
