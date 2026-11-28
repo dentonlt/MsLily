@@ -1,5 +1,7 @@
 _updated 2026 11 28 dentonlt_
 
+![screenshot of MsLily2 on Word for Windows](SampleScreenshot.png)
+
 # MsLily2 [alpha2]
 
 MsLily2 is a Word AddIn for addiging music notation to documents using [lilypond](https://lilypond.org).
