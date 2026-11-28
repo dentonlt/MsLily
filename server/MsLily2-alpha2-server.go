@@ -65,7 +65,11 @@ const (
 	maxImageSize = 4096 << 10                       // maximum file size handled
 	selfOrigin   = "https://localhost:3000"         // what the add-in's pages will report as their origin
 	rendererEx   = ".\\lilypond\\bin\\lilypond.exe" // placeholder: your external program, sits next to this exe
+	instanceMax  = 2                                // limit concurrent lilypond instances
 )
+
+// count of currently-running lilypond instances ...
+var instanceCount = 0
 
 // explicit resolutions rather than testing for variants.
 //
@@ -327,16 +331,15 @@ func readAndParse(w http.ResponseWriter, r *http.Request, postData *POSTCode, re
 func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) (string, bool) {
 	// create private temp dir
 	//if tmp, err := os.MkdirTemp("", "render"); err != nil {
-	tmp, err := os.MkdirTemp("", "render")
+	tmpDir, err := os.MkdirTemp("", "render")
 	if err != nil {
 		http.Error(w, "callRender(): error creating temp directory; halting", http.StatusInternalServerError)
 		return "", false
 	}
-	// defer os.RemoveAll(tmp) // clean up temp dir at function close
-	// log.Printf("callRender() made temp dir %s", tmp)
+	// defer os.RemoveAll(tmpDir) // don't clean up here. We return tmpDir to caller - they clean up.
 
 	// write user input to a temp file, prepare output file path
-	inPath := filepath.Join(tmp, "score.ly")
+	inPath := filepath.Join(tmpDir, "score.ly")
 
 	if err := os.WriteFile(inPath, []byte(postData.Code), 0o700); err != nil {
 		http.Error(w, "callRender(): error writing user data to temp file; halting", http.StatusInternalServerError)
@@ -355,10 +358,10 @@ func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) (str
 
 	// 20261125: lilypond -dcrop bashes staff-spacing ... can't use it. Use our own crop algorithm instead.
 
-	argstring := "-fpng --png " + postData.LyArgs + " -o " + tmp + " " + inPath
+	argstring := "-fpng --png " + postData.LyArgs + " -o " + tmpDir + " " + inPath
 	args := strings.Split(argstring, " ")
 
-	if !filterArgString(argstring, tmp, inPath) {
+	if !filterArgString(argstring, tmpDir, inPath) {
 		log.Printf("callRender(): Halting - failed argstring filtering.")
 		return "", false
 	}
@@ -367,16 +370,44 @@ func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) (str
 
 	// 4. call external executable
 	cmd := exec.CommandContext(ctx, exe, args...)
+	cmd.Dir = tmpDir // run lilypond in the temp dir
+	cmd.Env = []string{
+		"SystemRoot=" + os.Getenv("SystemRoot"), // dunno if this is good or bad ... hmm ...
+		"TEMP=" + tmpDir,
+		"TMP=" + tmpDir,
+		// add PATH only if lilypond/gs genuinely need it; test without
+	}
+	cmd.WaitDelay = 2 * time.Second
 	cw := &capWriter{max: 64 << 10}
 	cmd.Stdout, cmd.Stderr = cw, cw
+
+	maxDelay := 3
+	delayed := 0
+	for {
+		if instanceCount >= instanceMax {
+			time.Sleep(1 * time.Second)
+			delayed++
+
+			if delayed >= maxDelay {
+				log.Printf("callRender(): too many concurrent lilypond instances; waited three seconds, now aborting.")
+				http.Error(w, "render callRender(): failed", http.StatusInternalServerError)
+				return "", false
+			}
+		} else {
+			break
+		}
+	}
+
+	instanceCount++
 	err = cmd.Run()
+	instanceCount--
 	if err != nil {
 		log.Printf("callRender(): renderer failed: %v\n%s", err, cw.buf.String())
 		http.Error(w, "render callRender(): failed", http.StatusInternalServerError)
 		return "", false
 	}
 
-	return tmp, true
+	return tmpDir, true
 }
 
 // handle calls to /api/notes: read the POST body, write it to a temp file, run the external renderer, return the output.
@@ -400,17 +431,13 @@ func handleRequests(w http.ResponseWriter, r *http.Request) {
 	if !success {
 		return
 	}
+	defer os.RemoveAll(tmpDir) // need to clean up on behalf of callRender()
 
 	// crop image. lilypond -dcrop bashes staff-spacing ... can't use it.
 
 	var croppedBuf bytes.Buffer
 	outPath := filepath.Join(tmpDir, "score.png")
 	if !cropImageFile(outPath, &croppedBuf, 0, resolution) {
-		return
-	}
-
-	if len(croppedBuf.Bytes()) > maxImageSize {
-		log.Printf("handleRequests(): final image render over limit. Not returning.")
 		return
 	}
 
@@ -522,6 +549,11 @@ func cropImageFile(in string, croppedBuf *bytes.Buffer, pad int, resolution int)
 	// re-append pHYs chunk ... needed for image resolution
 	if !encodeWithDPI(croppedBuf, tempBuf.Bytes(), float64(resolution)) {
 		log.Printf("cropImage(): error in encodeWithDPI(): %v", err)
+		return false
+	}
+
+	if len(croppedBuf.Bytes()) > maxImageSize {
+		log.Printf("cropImage(): final image size is over limit. Not returning.")
 		return false
 	}
 
