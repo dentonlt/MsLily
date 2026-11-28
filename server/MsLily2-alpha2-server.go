@@ -219,46 +219,47 @@ func filterArgString(argstring string, outPath string, inPath string) bool {
 // MARK:handleRequests
 //////
 
-// handle calls to /api/notes: read the POST body, write it to a temp file, run the external renderer, return the output.
-func handleRequests(w http.ResponseWriter, r *http.Request) {
-
-	// 1. Error-check the incoming request
+func validateOriginAndMethod(w http.ResponseWriter, r *http.Request) bool {
 
 	// reject other origins; only allow selfOrigin (our own pages) to call this code.
 	if o := r.Header.Get("Origin"); o != "" && o != selfOrigin {
 		http.Error(w, "forbidden", http.StatusForbidden)
-		return
+		return false
 	}
 
 	// only allow POST request
 	if r.Method != http.MethodPost {
 		http.Error(w, "POST only", http.StatusMethodNotAllowed)
-		return
+		return false
 	}
+
+	return true
+}
+
+func readAndParse(w http.ResponseWriter, r *http.Request, postData *POSTCode, resolution *int) bool {
 
 	// Cap request size at 32kb, then read the body.
 	log.Printf("handleRequests() reading input from %s", r.RemoteAddr)
 	input, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<15))
 	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+		return false
 	}
 	// log.Printf("handleRequests() read %d bytes. Parsing...", len(input))
 
 	// 2. parse incoming request data (JSON)
 
-	var postData POSTCode
-	var resolution int
 	if err := json.Unmarshal([]byte(input), &postData); err != nil {
 		http.Error(w, "invalid JSON", http.StatusBadRequest)
 		log.Printf("handleRequests(): error reading JSON: %v", err)
-		return
+		return false
 	}
-	resolution, err = strconv.Atoi(postData.Resolution)
+
+	*resolution, err = strconv.Atoi(postData.Resolution)
 	if err != nil {
 		http.Error(w, "server error", http.StatusInternalServerError)
 		log.Printf("handleRequests(): failed to convert resolution string to int: %v", err)
-		return
+		return false
 	}
 	/*log.Printf("handleRequests() parsed JSON: Code length %d, LyArgs length %d", len(postData.Code), len(postData.LyArgs))
 	log.Printf("  .LyArgs = %s", postData.LyArgs)
@@ -270,24 +271,26 @@ func handleRequests(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		log.Printf("handleRequests() failed to unquote postData.Code: %v", err)
 		http.Error(w, "Code string incorrectly unquoted", http.StatusBadRequest)
-		return
+		return false
 	}
 
 	postData.LyArgs, err = strconv.Unquote(postData.LyArgs)
 	if err != nil {
 		log.Printf("handleRequests() failed to unquote postData.LyArgs: %v", err)
 		http.Error(w, "LyArgs string incorrectly unquoted", http.StatusBadRequest)
-		return
+		return false
 	}
 
-	// 3. prepare to call renderer (lilypond)
+	return true
+}
 
+func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) bool {
 	// create private temp dir
 	//if tmp, err := os.MkdirTemp("", "render"); err != nil {
 	tmp, err := os.MkdirTemp("", "render")
 	if err != nil {
 		http.Error(w, "server error", http.StatusInternalServerError)
-		return
+		return false
 	}
 	// defer os.RemoveAll(tmp) // clean up temp dir at function close
 	// log.Printf("handleRequests() made temp dir %s", tmp)
@@ -297,7 +300,7 @@ func handleRequests(w http.ResponseWriter, r *http.Request) {
 	outPath := filepath.Join(tmp, "score.png")
 	if err := os.WriteFile(inPath, []byte(postData.Code), 0o700); err != nil {
 		http.Error(w, "server error", http.StatusInternalServerError)
-		return
+		return false
 	}
 	// log.Printf("handleRequests() made using temp dir %s", tmp)
 
@@ -316,7 +319,7 @@ func handleRequests(w http.ResponseWriter, r *http.Request) {
 
 	if !filterArgString(argstring, tmp, inPath) {
 		log.Printf("Halting render: failed argstring filtering.")
-		return
+		return false
 	}
 
 	// log.Printf("caller resolution = %d", resolution)
@@ -327,8 +330,28 @@ func handleRequests(w http.ResponseWriter, r *http.Request) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		log.Printf("renderer failed: %v\n%s", err, out)
 		http.Error(w, "render failed", http.StatusInternalServerError)
+		return false
+	}
+
+	return true
+}
+
+// handle calls to /api/notes: read the POST body, write it to a temp file, run the external renderer, return the output.
+func handleRequests(w http.ResponseWriter, r *http.Request) {
+
+	// error-check
+	if !validateOriginAndMethod(w, r) {
 		return
 	}
+
+	// read incoming code
+	var postData POSTCode
+	var resolution int
+	if !readAndParse(w, r, &postData, &resolution) {
+		return
+	}
+
+	// render
 
 	// 5. read & prepare image data
 
