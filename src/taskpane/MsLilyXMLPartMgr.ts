@@ -1,0 +1,276 @@
+/* MsLilyXMLPartManager
+
+  CHANGES
+  20261024 - dentonlt; first version
+  20261026 - dentonlt; excerpt class/interface from standalone project to module
+
+*/
+
+// container for data pushed into XML tree
+export interface MsLilyXMLPartNode {
+  namespace: string | null;
+  id : string | null;
+  codeSimple : string | null;
+  codeAdvanced : string | null;
+  isNullObject: boolean;
+}
+
+//// Class XMLPartManager
+// Wrapper for common customXMLPart tasks. This manages a single layer of sibling elements.
+// Note this hard-codes root element name "entries" and node name "entry".
+// To do: make these flexible in the future ...
+export default class MsLilyXMLPartManager {
+
+  /// Instance
+  private static instance: MsLilyXMLPartManager | null = null;
+
+
+  /// Properties
+  namespace : string;
+  map : any;
+  taskpaneLogElement : HTMLTextAreaElement | null = null;
+
+  XMLDecodingMap = {
+    '&amp': '&',
+    '&lt': '<',
+    '&gt': '>',
+    '&quot': '"',
+    '&apos': "'"
+  }
+
+  // Methods
+
+  /** log output to user's element, if logging enabled */
+  private taskpaneLog(msg: string) {
+
+    console.log(msg); // cc stdout
+
+    if (!this.taskpaneLogElement) // if undefined ...
+      return;
+
+    // append text
+    this.taskpaneLogElement!.value += msg + "\n";
+
+    // smooth scroll to bottom
+    this.taskpaneLogElement.scrollTo({
+      top: this.taskpaneLogElement.scrollHeight,
+      behavior: 'smooth'
+    });
+  }
+
+ public escapeStringToXML(text : string) : string {
+    // replacement map
+    //return text;
+    const encodingMap : Record<string, string> = {
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&apos;'
+    };
+    text = text.replace(/[&<>"']/g, (matchedChar) => encodingMap[matchedChar]);
+    // this.taskpaneLog("MsLilyXMLPartMgr::escapeStringFromXML() returns {" + text + "}")
+    return text;
+  }
+
+  public deescapeStringFromXML(text : string) : string {
+    //return text;
+    // replacement map
+    const deencodingMap : Record<string, string> = {
+      '&amp;' : '&',
+      '&lt;' : '<',
+      '&gt;' : '>',
+      '&quot;' : '"',
+      '&apos;' : "'"
+    };
+
+    for(const [key, value] of Object.entries(deencodingMap)) {
+      const r = new RegExp(key, 'g');
+      text = text.replace(r, value);
+    }
+
+    // this.taskpaneLog("MsLilyXMLPartMgr::deescapeStringFromXML() returns {" + text + "}")
+
+    return text;
+  }
+
+  // default constructor
+  public constructor(namespace : string, map : any, taskpaneLogElement : HTMLTextAreaElement | null) {
+    this.namespace = namespace;
+    this.map = map;
+    this.taskpaneLogElement = taskpaneLogElement;
+  }
+
+  /** for this object's namespace, return full XML as text */
+  public async getXML() : Promise<string | undefined> {
+    return await Word.run(async (context) => {
+      this.taskpaneLog("XMLPartManager::getXML() begins");
+      
+      // search for parts using namespace :)
+      const parts = context.document.customXmlParts
+        .getByNamespace(this.namespace)
+        .getOnlyItemOrNullObject();
+      await context.sync();
+
+      if(parts.isNullObject) {
+        this.taskpaneLog("did not find matching part.");
+        this.taskpaneLog("XMLPartManager::getXML() ends");
+        return;
+      }
+
+      const xmlString = parts.getXml();
+      await context.sync();
+
+      xmlString.value = this.deescapeStringFromXML(xmlString.value);
+
+      this.taskpaneLog("XML String:\n" + xmlString.value + "\n");
+      this.taskpaneLog("XMLPartManager::getXML() ends");
+      return xmlString.value;
+    });
+  } // end getXML();
+
+ 
+
+  // print matching XML content, return XMLPartNode object; on error, property XMLPartNode.isNullObject = true
+  public async getByID(id : string) : Promise<MsLilyXMLPartNode> {
+
+    //this.taskpaneLog("\nXMLPartManager::getByID() starts");
+    
+    var r : MsLilyXMLPartNode = {
+      id : null,
+      namespace : null,
+      codeAdvanced : null,
+      codeSimple : null,
+      isNullObject : true
+    };
+
+    await Word.run(async (context) => {
+
+      const parts = context.document.customXmlParts
+        .getByNamespace(this.namespace)
+        .getOnlyItemOrNullObject();
+      await context.sync();
+
+      if (parts.isNullObject) {
+        // this.taskpaneLog("MsLilyXMLManager::getByID(): Word.document.customXmlParts.getByNamespace() returned null - no custom part.");
+        return;
+      }
+
+      const xmlText = parts.getXml(); // get tree
+      await context.sync();
+
+      const p = new DOMParser(); // set up parser
+      const d = p.parseFromString(xmlText.value, "text/xml");
+      if (!d) {
+        var msg : string = "MsLilyXMLManager::getByID(): DOMParser.parseFromString() returned null. Cannot parse XML."; 
+        this.taskpaneLog(msg);
+        throw(msg);
+      }
+
+      // get nodes with matching id
+      const nodes = d.querySelectorAll("[id=\"" + id + "\"]");
+      if(nodes.length < 1) {
+        // this.taskpaneLog("no matches for ID.");
+        return;
+      }
+      /*} else if (nodes.length > 1) {
+        this.taskpaneLog("More than one match found! Only printing and returning first find.");
+      }*/
+
+      r.id = nodes[0].getAttribute("id")!;
+      r.codeSimple = this.deescapeStringFromXML(nodes[0].childNodes[0].textContent ?? "");
+      r.codeAdvanced = this.deescapeStringFromXML(nodes[0].childNodes[1].textContent ?? "");      
+      r.namespace = nodes[0].getAttribute("xmlns");
+      r.isNullObject = false; // we got something!
+      
+    });
+    // this.taskpaneLog("XMLPartManager::getByID() ends");
+    return r;
+  }
+   
+  // add a node. If node.id is blank, add() will generate a GUID for the id.
+  public async add(node : MsLilyXMLPartNode) : Promise<void> {
+
+    this.taskpaneLog("\nMsLilyXMLPartManager::add(id = " + node.id + ") starts");
+
+    if(!node.id) {
+      this.taskpaneLog("MsLilyXMLPartManager::add(node): node.id is null, cannot add. Returning.");
+    }
+
+    if(node.namespace) {
+      this.taskpaneLog("MsLilyXMLPartManager::add(node): node.namespace is set, but will be ignored.")
+    }
+
+    await Word.run(async (context) => {
+
+      // set up the data to be inserted ...
+      const XMLItem : string =
+        "<entry xmlns='" + this.namespace + "' id='" + node.id + "'>" +
+        "<codeSimple>" + this.escapeStringToXML(node.codeSimple ?? "") + "</codeSimple>" +
+        "<codeAdvanced>" + this.escapeStringToXML(node.codeAdvanced ?? "") + "</codeAdvanced>" +
+        "</entry>";
+
+      // this.taskpaneLog("Inserting: " + XMLItem);
+
+      // do we already have a customXMLPart?
+      const part = context.document.customXmlParts
+        .getByNamespace(this.namespace)
+        .getOnlyItemOrNullObject();
+      await context.sync();
+
+      if (part.isNullObject) {
+        // start a new custom part, append our data
+        this.taskpaneLog("MsLilyXMLPartManager::add(): Creating new CustomXMLPart.");
+        context.document.customXmlParts.add("<entries xmlns='" + this.namespace +"'>" + XMLItem + "</entries>");
+        await context.sync();
+      } else {
+        // append to existing custom part
+        this.taskpaneLog("MsLilyXMLPartManager::add(): Appending to existing CustomXMLPart.");
+        part.insertElement("/base:entries", XMLItem, { base : this.namespace }, 0);
+        await context.sync();
+      } 
+    });
+    this.taskpaneLog("MsLilyXMLPartManager::add() ends");
+  }
+
+  public async deleteByID(id : string) {
+    this.taskpaneLog("\nXMLPartManager::deleteByID() starts");
+    await Word.run(async (context) => {
+
+      const part = context.document.customXmlParts
+        .getByNamespace(this.namespace)
+        .getOnlyItemOrNullObject();
+      await context.sync();
+      if (part.isNullObject) {
+        this.taskpaneLog("Found no matching custom part");
+      }
+
+      this.taskpaneLog("Deleting.")
+      part.deleteElement(`/ns:entries/ns:entry[@id='${id}']`, { ns: this.namespace });
+
+    });
+    this.taskpaneLog("nXMLPartManager::deleteByID() ends");
+  }
+
+  // delete the full customXMLpart. Careful: this will definitely delete all lilypond code ...
+  public async deleteAll() {
+    await Word.run(async (context) => {
+      this.taskpaneLog("\nXMLPartManager::deleteAll() starts");
+    
+      const part = context.document.customXmlParts
+        .getByNamespace(this.namespace)
+        .getOnlyItemOrNullObject();
+      await context.sync();
+
+      if(part.isNullObject) {
+        this.taskpaneLog("no matching part for namespace - nothing to do.")
+      } else {
+        this.taskpaneLog("deleting.");
+        part.delete();
+        await context.sync();
+      }
+      this.taskpaneLog("XMLPartManager::deleteAll() ends");
+    });
+  } // end deleteAll()
+
+}; // end class XMLPartManager

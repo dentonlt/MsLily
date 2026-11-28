@@ -1,0 +1,493 @@
+// in root directory, run 'go mod init [projectname]'
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/binary"
+	"encoding/json"
+	"encoding/pem"
+	"hash/crc32"
+	"image"
+	"image/png"
+	"io"
+	"io/fs"
+	"log"
+	"math/big"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// incoming JSON from add-in (code and note)
+// Code: this is passed to lilypond.exe for rendering
+// LyArgs: additional commandline arguments to be passed to lilypond
+// TODO 20261031: LyArgs needs to be split into tokens for exec.CommandContext ...
+type POSTCode struct {
+	Code       string `json:"code"`
+	LyArgs     string `json:"lyargs"`
+	Resolution string `json:"resolution"`
+}
+
+type POSTresponse struct {
+	Message string `json:"message"`
+	Image   []byte `json:"img"`
+}
+
+const (
+	addr       = "127.0.0.1:3000"                 // loopback only: unreachable from the network
+	selfOrigin = "https://localhost:3000"         // what the add-in's pages will report as their origin
+	rendererEx = ".\\lilypond\\bin\\lilypond.exe" // placeholder: your external program, sits next to this exe
+)
+
+// explicit resolutions rather than testing for variants.
+//
+//	argstring := "-dcrop -fpng --png " + postData.LyArgs + " -o " + tmp + " " + inPath
+var allowedUserLyFlags = map[string]bool{
+	"-dcrop":                   true,
+	"-fpng":                    true,
+	"--png":                    true,
+	"-o":                       true,
+	"-dresolution=200":         true,
+	"-dresolution=300":         true,
+	"-dresolution=600":         true,
+	"-dresolution=1200":        true,
+	"-dpixmap-format=pngalpha": true,
+}
+
+// DISABLED: go:embed static
+// var staticFiles embed.FS
+
+// MARK: MAIN
+// ////////
+// Windows: create/place a certificate on first run, then run the server.
+func main() {
+
+	//////
+	// CERTIFICATE MANAGEMENT - WINDOWS
+	//////
+
+	// Append to data dir C:\Users\X\AppData\Roaming\WordAddinServer
+	// call os.UserConfigDir(). That returns dirname & error message, but we'll take just the first return (dirname). Ignore second return by setting _
+	base, _ := os.UserConfigDir()                 // get %AppData%\Roaming
+	dir := filepath.Join(base, "WordAddinServer") // prepare subdir name
+	err := os.MkdirAll(dir, 0o700)                // mkdir
+	if err != nil {
+		log.Fatal("failed to create data directory: ", err)
+	}
+	certPath := filepath.Join(dir, "cert.pem") // prepare complete path/filename
+	keyPath := filepath.Join(dir, "key.pem")   // prepare complete path/filename
+
+	// First run: make a cert and ask Windows to trust it (shows a one-time prompt).
+	// This isn't a great test: it just checks to see if the file exists ... that doesn't guarantee it's valid or trusted.
+	// TODO: check if the cert is valid and trusted, and if not, make a new one and add it to the store.
+	if _, err := os.Stat(certPath); err != nil {
+		if err := makeCert(certPath, keyPath); err != nil {
+			log.Fatal("cert generation failed: ", err)
+		}
+		out, err := exec.Command("certutil", "-user", "-addstore", "Root", certPath).CombinedOutput()
+		if err != nil {
+			log.Printf("certutil failed: %v\n%s", err, out)
+		}
+	}
+
+	//////
+	// SERVER
+	//////
+
+	// Routes: "/" serves the embedded files, "/api/render" is the exec endpoint.
+	//sub, _ := fs.Sub(staticFiles, "static")        // strip the "static/" prefix
+	mux := http.NewServeMux()                                               // create mutiplexer for routing
+	mux.Handle("/", requestNoCaching(http.FileServer(http.Dir("./dist/")))) // handle root by serving local FS
+	mux.HandleFunc("/api/notes", handleRequests)                            // handle calls to /api/notes by calling handleRequests()
+
+	log.Println("server is listening on", selfOrigin, "; close with Ctrl+C")
+	log.Fatal(http.ListenAndServeTLS(addr, certPath, keyPath, mux))
+}
+
+/////
+// MARK: SERVER WRAPS
+/////
+
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+	bytes  int
+}
+
+func (s *statusRecorder) WriteHeader(code int) {
+	s.status = code
+	s.ResponseWriter.WriteHeader(code)
+}
+
+func (s *statusRecorder) Write(b []byte) (int, error) {
+	if s.status == 0 {
+		s.status = http.StatusOK // Write without WriteHeader implies 200
+	}
+	n, err := s.ResponseWriter.Write(b)
+	s.bytes += n
+	return n, err
+}
+
+// TODO: provide routes to turn on/off message logging ...
+func requestNoCaching(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		/*
+			rec := &statusRecorder{ResponseWriter: w}
+
+			log.Printf("-> %s %s proto=%s range=%q inm=%q ims=%q ae=%q",
+				r.Method, r.URL.RequestURI(), r.Proto,
+				r.Header.Get("Range"), r.Header.Get("If-None-Match"),
+				r.Header.Get("If-Modified-Since"), r.Header.Get("Accept-Encoding"))
+		*/
+		w.Header().Set("Cache-Control", "no-store, must-revalidate")
+		w.Header().Set("Pragma", "no-cache")
+		w.Header().Set("Expires", "0")
+		h.ServeHTTP(w, r)
+
+		/*
+			log.Printf("<- %s %s %d %q len=%q wrote=%d ctxErr=%v",
+				r.Method, r.URL.Path, rec.status,
+				rec.Header().Get("Content-Type"), rec.Header().Get("Content-Length"),
+				rec.bytes, r.Context().Err())
+		*/
+	})
+}
+
+////////
+// MARK: ARG SANITISER
+////////
+
+func filterArgList(arglist []string, outPath string, inPath string) bool {
+	// log.Printf("Count of tokens in argstring: %d", len(arglist))
+	for index := 0; index < len(arglist); index++ {
+
+		itemName := arglist[index]
+
+		if (len(itemName) >= 2) && (itemName[:2] == "-e") {
+			log.Printf("%d: WARNING: %s", index, itemName)
+			return false
+		}
+
+		if !allowedUserLyFlags[itemName] {
+			log.Printf("%d: bad argument: %s", index, itemName)
+			return false
+		} /*else {
+			log.Printf("%d: pass: %s", index, itemName)
+		} */
+
+		if itemName == "-o" {
+			// two items after -o should be a valid filename ...
+			index++
+			if !fs.ValidPath(arglist[index]) || (outPath != arglist[index]) {
+				log.Printf("%d: bad target provided to -o. Expected %s, rec'd: %s", index, outPath, arglist[index])
+				return false
+			} /*else {
+				log.Printf("%d: valid target passed to -o: %s", index, arglist[index])
+			}*/
+
+			index++
+			if !fs.ValidPath(arglist[index]) || (inPath != arglist[index]) {
+				log.Printf("%d: bad input filename. Expected %s, rec'd: %s", index, inPath, arglist[index])
+				return false
+			} /*else {
+				log.Printf("%d: valid input filename provided: %s", index, arglist[index])
+			}*/
+
+		}
+	}
+	return true
+}
+
+func filterArgString(argstring string, outPath string, inPath string) bool {
+	arglist := strings.Split(argstring, " ")
+	return filterArgList(arglist, outPath, inPath)
+}
+
+//////
+// MARK:handleRequests
+//////
+
+// handle calls to /api/notes: read the POST body, write it to a temp file, run the external renderer, return the output.
+func handleRequests(w http.ResponseWriter, r *http.Request) {
+
+	// 1. Error-check the incoming request
+
+	// reject other origins; only allow selfOrigin (our own pages) to call this code.
+	if o := r.Header.Get("Origin"); o != "" && o != selfOrigin {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+
+	// only allow POST request
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST only", http.StatusMethodNotAllowed)
+		return
+	}
+
+	// Cap request size at 32kb, then read the body.
+	log.Printf("handleRequests() reading input from %s", r.RemoteAddr)
+	input, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<15))
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	// log.Printf("handleRequests() read %d bytes. Parsing...", len(input))
+
+	// 2. parse incoming request data (JSON)
+
+	var postData POSTCode
+	var resolution int
+	if err := json.Unmarshal([]byte(input), &postData); err != nil {
+		http.Error(w, "invalid JSON", http.StatusBadRequest)
+		log.Printf("handleRequests(): error reading JSON: %v", err)
+		return
+	}
+	resolution, err = strconv.Atoi(postData.Resolution)
+	if err != nil {
+		http.Error(w, "server error", http.StatusInternalServerError)
+		log.Printf("handleRequests(): failed to convert resolution string to int: %v", err)
+		return
+	}
+	/*log.Printf("handleRequests() parsed JSON: Code length %d, LyArgs length %d", len(postData.Code), len(postData.LyArgs))
+	log.Printf("  .LyArgs = %s", postData.LyArgs)
+	log.Printf("  .Resolution = %d", resolution)
+	//*/
+
+	// stringconv input text
+	postData.Code, err = strconv.Unquote(postData.Code)
+	if err != nil {
+		log.Printf("handleRequests() failed to unquote postData.Code: %v", err)
+		http.Error(w, "Code string incorrectly unquoted", http.StatusBadRequest)
+		return
+	}
+
+	postData.LyArgs, err = strconv.Unquote(postData.LyArgs)
+	if err != nil {
+		log.Printf("handleRequests() failed to unquote postData.LyArgs: %v", err)
+		http.Error(w, "LyArgs string incorrectly unquoted", http.StatusBadRequest)
+		return
+	}
+
+	// 3. prepare to call renderer (lilypond)
+
+	// create private temp dir
+	//if tmp, err := os.MkdirTemp("", "render"); err != nil {
+	tmp, err := os.MkdirTemp("", "render")
+	if err != nil {
+		http.Error(w, "server error", http.StatusInternalServerError)
+		return
+	}
+	// defer os.RemoveAll(tmp) // clean up temp dir at function close
+	// log.Printf("handleRequests() made temp dir %s", tmp)
+
+	// write user input to a temp file, prepare output file path
+	inPath := filepath.Join(tmp, "score.ly")
+	outPath := filepath.Join(tmp, "score.png")
+	if err := os.WriteFile(inPath, []byte(postData.Code), 0o700); err != nil {
+		http.Error(w, "server error", http.StatusInternalServerError)
+		return
+	}
+	// log.Printf("handleRequests() made using temp dir %s", tmp)
+
+	// Locate lilypond.exe; prepare to run with 10s timeout.
+	self, _ := os.Executable()
+	exe := filepath.Join(filepath.Dir(self), rendererEx)
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+
+	log.Printf("handleRequests() running lilypond with args: -fpng --png %s", postData.LyArgs)
+	// log.Printf("handleRequests() running %s with args: -fpng --png %s -o %s %s", exe, postData.LyArgs, tmp, inPath)
+	// 20261125: lilypond -dcrop bashes staff-spacing ... can't use it. Use our own crop algorithm instead.
+
+	argstring := "-fpng --png " + postData.LyArgs + " -o " + tmp + " " + inPath
+	args := strings.Split(argstring, " ")
+
+	if !filterArgString(argstring, tmp, inPath) {
+		log.Printf("Halting render: failed argstring filtering.")
+		return
+	}
+
+	// log.Printf("caller resolution = %d", resolution)
+
+	// 4. call external executable
+
+	cmd := exec.CommandContext(ctx, exe, args...)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		log.Printf("renderer failed: %v\n%s", err, out)
+		http.Error(w, "render failed", http.StatusInternalServerError)
+		return
+	}
+
+	// 5. read & prepare image data
+
+	// img []byte
+	/*img, err := os.ReadFile(outPath)
+	if err != nil {
+		http.Error(w, "no output", http.StatusInternalServerError)
+		log.Printf("renderer output file not found: %v", err)
+		return
+	}
+
+	// log.Printf("lilypond original output image read size: %d", len(img)) */
+
+	// read & crop from file 'outPath' into buffer
+	var croppedBuf bytes.Buffer
+	err = cropImageFile(outPath, &croppedBuf, 0)
+	if err != nil {
+		http.Error(w, "error cropping image", http.StatusInternalServerError)
+		log.Printf("error when cropping: %v", err)
+		return
+	}
+
+	imgData, err := encodeWithDPI(croppedBuf.Bytes(), float64(resolution))
+	if err != nil {
+		http.Error(w, "error appending header to image data", http.StatusInternalServerError)
+		log.Printf("error in encodeWithDPI(): %v", err)
+		return
+	}
+
+	// send data back to caller :)
+	w.Header().Set("Content-Type", "application/json")
+	if err := json.NewEncoder(w).Encode(POSTresponse{Message: "okay!", Image: imgData}); err != nil {
+		http.Error(w, "JSON encoding error", http.StatusInternalServerError)
+		log.Printf("error encoding JSON for response")
+	}
+
+	log.Printf("handleRequests() sent caller their cropped image (%d bytes). Success!", len(croppedBuf.Bytes()))
+
+}
+
+// MARK: IMAGE CROP
+
+// crop img to box non-background (non-transparent, non-white) pixels, plus pad.
+func getCroppedDimensions(img image.Image, pad int) image.Image {
+	b := img.Bounds()
+	minX, minY, maxX, maxY := b.Max.X, b.Max.Y, b.Min.X, b.Min.Y
+
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			r, g, bl, a := img.At(x, y).RGBA() // 16-bit, alpha-premultiplied
+			if a == 0 || (r > 0xf000 && g > 0xf000 && bl > 0xf000) {
+				continue
+			}
+			if x < minX {
+				minX = x
+			}
+			if x > maxX {
+				maxX = x
+			}
+			if y < minY {
+				minY = y
+			}
+			if y > maxY {
+				maxY = y
+			}
+		}
+	}
+	if maxX < minX { // nothing found
+		return img
+	}
+
+	rect := image.Rect(minX-pad, minY-pad, maxX+1+pad, maxY+1+pad).Intersect(b)
+	return img.(interface {
+		SubImage(image.Rectangle) image.Image
+	}).SubImage(rect)
+}
+
+// read file 'in', crop, write to buffer 'out'. When cropping, add 'pad' pixels of padding.
+func cropImageFile(in string, out *bytes.Buffer, pad int) error {
+
+	// open the source PNG file
+	f, err := os.Open(in)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+
+	// read PNG data into image.Image
+	img, err := png.Decode(f)
+	if err != nil {
+		return err
+	}
+
+	croppedImg := getCroppedDimensions(img, pad)
+	// log.Printf("cropImageFile(): generated cropped image with size %d x %d", croppedImg.Bounds().Max.X, croppedImg.Bounds().Max.Y)
+
+	// write cropped image to new file ...
+	err = png.Encode(out, croppedImg)
+	if err != nil {
+		log.Printf("cropImageFile(): error during png.Encode(): %v", err)
+	}
+	return err
+}
+
+// append pHYs chunk to image ... (req'd for recipient to correctly size/display the image)
+func encodeWithDPI(data []byte, dpi float64) ([]byte, error) {
+
+	ppm := uint32(dpi/0.0254 + 0.5) // pixels per meter
+	// log.Printf("encodeWithDPI(): using %d ppm, %.2f dpi", ppm, dpi)
+
+	body := []byte("pHYs")
+	body = binary.BigEndian.AppendUint32(body, ppm) // X
+	body = binary.BigEndian.AppendUint32(body, ppm) // Y
+	body = append(body, 1)                          // unit: meter
+
+	chunk := binary.BigEndian.AppendUint32(nil, 9) // data length
+	chunk = append(chunk, body...)
+	chunk = binary.BigEndian.AppendUint32(chunk, crc32.ChecksumIEEE(body))
+
+	const afterIHDR = 8 + 25 // signature + IHDR chunk (4+4+13+4)
+	out := make([]byte, 0, len(data)+len(chunk))
+	out = append(out, data[:afterIHDR]...)
+	out = append(out, chunk...)
+	out = append(out, data[afterIHDR:]...)
+	return out, nil
+}
+
+// MARK: MAKECERT
+
+// makeCert writes a self-signed cert + key (PEM) valid for localhost / 127.0.0.1.
+func makeCert(certPath, keyPath string) error {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return err
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(time.Now().UnixNano()),
+		Subject:               pkix.Name{CommonName: "localhost"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().AddDate(2, 0, 0),
+		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		BasicConstraintsValid: true,
+		IsCA:                  true, // self-signed, so it acts as its own root in the trust store
+		DNSNames:              []string{"localhost"},
+		IPAddresses:           []net.IP{net.ParseIP("127.0.0.1")},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		return err
+	}
+	keyDer, err := x509.MarshalECPrivateKey(key)
+	if err != nil {
+		return err
+	}
+	certPem := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	keyPem := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDer})
+	if err := os.WriteFile(keyPath, keyPem, 0o600); err != nil {
+		return err
+	}
+	return os.WriteFile(certPath, certPem, 0o644)
+}

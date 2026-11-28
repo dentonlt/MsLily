@@ -1,0 +1,7 @@
+node_modules
+lilypond
+dist
+.vscode
+*.exe
+.vs
+taskpane\.vs

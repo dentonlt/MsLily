@@ -1,0 +1,252 @@
+/* 
+ * Copyright (c) Microsoft Corporation. All rights reserved. Licensed under the MIT license.
+ * See LICENSE in the project root for license information.
+ */
+
+.hidden-element {
+ display: none !important;
+}
+
+ html,
+ body {
+     width: 100%;
+     height: 100%;
+     margin: 0;
+     padding: 5px;
+     background-color: white;
+ }
+ 
+ .buildtag {
+    font: bold;
+    font-size: small;
+ }
+
+ ul {
+     margin: 0;
+     padding: 0;
+ }
+ 
+ .ms-welcome__header {
+    padding: 10px;
+    padding-bottom: 10px;
+    padding-top: 10px;
+    display: -webkit-flex;
+    display: flex;
+    -webkit-flex-direction: column;
+    flex-direction: column;
+    align-items: center;
+    visibility: hidden;
+ }
+
+div#buildtag {
+    margin-left: 10px;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: smaller;
+}
+
+ div#editor-column {
+    display: grid;
+    width: fit-content;
+ }
+
+ div#div-editor, div#div-console {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-flex-direction: column;
+    flex-direction: column;
+    -webkit-flex-wrap: nowrap;
+    flex-wrap: nowrap;
+    -webkit-align-items: left;
+    align-items: flex-start;
+    -webkit-flex: 1 0 0;
+    flex: 1 0 0;
+    padding: 0px;
+    margin: 0px;
+    box-sizing:border-box;
+    width: 100%;
+ }
+
+ div#div-img-preview {
+    border: 2px solid grey;
+    margin-left: 10px;
+    margin-right: 10px;
+    width: 100;
+    background: white;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 1) 0%, rgba(212, 212, 255, 1) 100%);
+}
+
+div#div-checkbox-row-editor {
+    margin-left: 10px;
+    font-family: Arial, Helvetica, sans-serif;
+    font-style: normal;
+    font-size: 13;
+}
+
+h2#heading-preview {
+    display: flex;
+    align-items: left;
+}
+
+input[type="checkbox"] {
+    margin-left: 20px;
+}
+
+ #prism-editor {
+    display: grid;
+ }
+
+ .ms-welcome__main {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-flex-direction: column;
+    flex-direction: column;
+    -webkit-flex-wrap: nowrap;
+    flex-wrap: nowrap;
+    -webkit-align-items: left;
+    align-items: flex-start;
+    -webkit-flex: 1 0 0;
+    flex: 1 0 0;
+    margin: 5px;
+    padding: 0px;
+ }
+ 
+ .ms-welcome__main > h2 {
+     width: 100%;
+     text-align: left;
+ }
+ 
+ .ms-welcome__features {
+     list-style-type: none;
+     margin-top: 20px;
+ }
+ 
+ .ms-welcome__features.ms-List .ms-ListItem {
+     padding-bottom: 20px;
+     display: -webkit-flex;
+     display: flex;
+ }
+ 
+ .ms-welcome__features.ms-List .ms-ListItem > .ms-Icon {
+     margin-right: 10px;
+ }
+
+ .ms-welcome__action.ms-Button--hero {
+     margin-top: 10px;
+     float: left;
+ }
+ 
+.ms-Button.ms-Button--hero .ms-Button-label {
+  color: black;
+  padding: 5px; 
+  margin-left: 10px;
+  font-size: 12pt;
+  border: 1px solid black;
+}
+
+.ms-Button.ms-Button--hero:hover .ms-Button-label,
+.ms-Button.ms-Button--hero:focus .ms-Button-label{
+  color: lightslategray;
+  cursor: pointer;
+}
+
+/* tabs buttons over main editor */
+.tab-row-editor {
+  display: flex;
+  width: 90%;
+  margin-left: 10px;
+  padding: 0px;
+  gap: 0px;
+  justify-content: flex-start;
+}
+
+.button-row-editor, .button-row-console {
+  display: flex;
+  width: 90%; /* match textarea */
+  margin-left: 10px;
+  margin-top: 10px;
+  padding: 0px 10px; /* pad sides only */
+  gap: 10px;
+  justify-content: flex-start;
+}
+
+.underline {
+    text-decoration: underline;
+}
+
+.tab-editor {
+  padding: 5px 10px;
+  border-top: 1px solid black;
+  border-left: 1px solid black;
+  border-right: 1px solid black;
+  border-bottom: none;
+  border-top-right-radius: 4px;
+  border-top-left-radius: 4px;
+  cursor: pointer;
+}
+
+.tab-editor:hover, .button-editor:hover {
+  background-color: lightslategray;
+  color: black;
+}
+
+/* editor buttons: float the 'reset' button to the far right */
+.button-align-right {
+    /* float: right; */
+    margin-left: auto;
+}
+
+.button-editor {
+    padding: 5px;
+    font-size: 12pt;
+}
+
+span#label-select-size {
+    font-family: Arial, Helvetica, sans-serif;
+    font-style: normal;
+    font-size: 13;
+}
+
+b {
+    font-weight: bold;
+}
+
+.textbox-heading {
+    font-weight: 700;
+    padding: 0px;
+    margin: 10px;
+    width: 90%;
+    font-family: "Segoe UI", sans-serif;
+}
+
+.textbox-heading .tab-switcher {
+    border-left: 1px solid black;
+    border-right: 1px solid black;
+    border-top: 1px solid black;
+    width: auto;
+}
+
+textarea {
+    height: 400px;
+    resize: vertical; /* don't let user change width */
+    overflow: auto;
+    margin-left: 5px;
+    margin-right: 5px;
+    margin-top: 0px;
+    margin-left: 10px;
+    padding: 10px;
+    background-color: lightgray;
+    font-size: large;
+    font-family: "Courier New", Courier, monospace;
+    font-weight: 600;
+}
+
+textarea#output-text {
+    height: 300px;
+}
+
+img#img-preview {
+    max-height: 100%;
+    max-width: 90%;
+    margin: auto;
+    padding: 10px;
+}

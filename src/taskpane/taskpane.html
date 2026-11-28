@@ -1,0 +1,111 @@
+<!-- Copyright (c) Microsoft Corporation. All rights reserved. Licensed under the MIT License. -->
+<!-- This file shows how to design a first-run page that provides a welcome screen to the user about the features of the add-in. -->
+
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=Edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Contoso Task Pane Add-in</title>
+
+    <!-- Office JavaScript API -->
+    <script type="text/javascript" src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+
+    <!-- For more information on Fluent UI, visit https://developer.microsoft.com/fluentui#/. -->
+    <!--<link rel="stylesheet" href="https://res-1.cdn.office.net/files/fabric-cdn-prod_20230815.002/office-ui-fabric-core/11.1.0/css/fabric.min.css"/>-->
+
+    <!-- Template styles -->
+    <link href="taskpane.css" rel="stylesheet" type="text/css" />
+</head>
+
+<body>
+    <!--<main id="app-body" style="display: flex;">-->
+        <div id="editor-column">
+            <div id="buildtag"></div>
+            <div id="div-editor">
+                <div id="div-tab-row-editor" class="tab-row-editor">
+                    <button id="tab-simple" class="tab-editor"><span class="span-buttonLabel">simple</span></button>
+                    <button id="tab-advanced" class="tab-editor"><span class="span-buttonLabel">adv</span></button>
+                    <button id="tab-library" class="tab-editor"><span class="span-buttonLabel">lib</span></button>
+                    <button id="tab-docvars" class="tab-editor"><span class="span-buttonLabel">xml</span></button>
+                    <div id="tab-size" class="align-right">
+                        <span id="label-select-size">size</span>
+                        <select id="select-size">
+                            <option>6</option>
+                            <option>8</option>                            
+                            <option>9</option>
+                            <option>10</option>
+                            <option>11</option>
+                            <option>12</option>
+                            <option>14</option>
+                            <option>16</option>
+                            <option>18</option>
+                            <option>20</option>
+                            <option>22</option>
+                            <option>24</option>
+                            <option>26</option>
+                            <option>28</option>
+                            <option>36</option>
+                            <option>48</option>
+                            <option>72</option>
+                            <option>84</option>
+                        </select>
+                    </div>
+                </div>
+                <textarea id="textarea-simple" rows="20" placeholder="simple editor"></textarea>
+                <textarea id="textarea-advanced" rows="20" placeholder="advanced editor"></textarea>
+                <textarea id="textarea-library" rows="20" placeholder="library stuff"></textarea>
+                <textarea id="textarea-docvars" rows="20" placeholder="docvar viewer, converter ... doc's img/code manager"></textarea>
+                <div id="div-checkbox-row-editor" class="checkbox-row-editor">
+                    <span id="span-select-resolution">
+                        <span id="label-select-resolution">dpi</span>
+                        <select id="select-resolution">
+                            <option>200</option>
+                            <option>300</option>
+                            <option>600</option>
+                            <option>1200</option>
+                        </select>
+                    </span><input type="checkbox" id="checkbox-ragged-right" name="checkbox-ragged-right" value="value"><label for="checkbox-ragged-right">ragged-right</label>
+                    <input type="checkbox" id="checkbox-transparent" name="checkbox-transparent" value="value"><label for="checkbox-transparent">transparent</label>
+                    <input type="checkbox" id="checkbox-pageAttach" name="checkbox-pageAttach" value="value"><label for="checkbox-pageAttach">page-attach</label>
+                </div>
+                <div id="div-button-row-editor" class="button-row-editor">
+                    <button id="button-render" class="button-editor"><span class="span-buttonLabel"><span class="underline">r</span>ender</span></button>
+                    <button id="button-insert" class="button-editor"><span class="span-buttonLabel"><span class="underline">i</span>nsert</span></button>
+                    <button id="button-replace" class="button-editor"><span class="span-buttonLabel">re<span class="underline">p</span>lace</span></button>
+                    <button id="button-reset" class="button-editor align-right"><span class="span-buttonLabel">rese<span class="underline">t</span></span></button>
+                </div>
+                
+            </div>
+
+            <div id="div-img-preview">
+                <div id="div-imgPreviewRow" class="">
+                    <div id="heading-preview" class="textarea-heading">preview</div>
+                    <div id="div-previewZoom" class="align-right">
+                        <span id="label-previewZoom">100%</span>
+                        <button id="button-previewZoomIn"><span id="label-button-zoomin" class="span-buttonLabel">+</span></button>
+                        <button id="button-previewZoomOut"><span id="label-button-zoomout" class="span-buttonLabel">-</span></button>
+                    </div>
+                </div>
+                <img id="img-preview" />
+            </div>
+
+            <div id="div-console">
+                <div id="heading-console" class="textarea-heading">console</div>
+                <div id="button-row-console">
+                    <button id="button-clearConsole" class="button-console">clear</button>
+                    <button id="button-deleteAllXML" style="visibility:hidden" class="button-console"><span id="label-button-deleteAllXML" class="span-buttonLabel">rm-XML</span></button>
+                    <button id="button-localBrowserItemsShow" style="visibility:hidden" class="button-console"><span id=label-button-localBrowserItemsShow>showCopyBuf</span></button>
+                    <button id="button-fixDuplicateUIDs" class="button-console">findDuplicateUIDs</button>
+                </div>
+                <textarea id="output-text" rows="30" placeholder="[log output]" readonly></textarea>
+            </div>
+        </div><!-- end id="editor-column"-->
+
+        
+    <!--</main>-->
+</body>
+
+</html>
