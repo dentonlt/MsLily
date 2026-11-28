@@ -137,7 +137,8 @@ func main() {
 	//sub, _ := fs.Sub(staticFiles, "static")        // strip the "static/" prefix
 	mux := http.NewServeMux()                                               // create mutiplexer for routing
 	mux.Handle("/", requestNoCaching(http.FileServer(http.Dir("./dist/")))) // handle root by serving local FS
-	mux.HandleFunc("/api/notes", handleRequests)                            // handle calls to /api/notes by calling handleRequests()
+	mux.Handle("/taskpane.html", requestNoCaching(http.HandlerFunc(handleTaskpaneHTML)))
+	mux.HandleFunc("/api/notes", handleRequests) // handle calls to /api/notes by calling handleRequests()
 
 	log.Println("server is listening on", selfOrigin, "; close with Ctrl+C")
 	log.Fatal(http.ListenAndServeTLS(addr, certPath, keyPath, mux))
@@ -243,8 +244,23 @@ func filterArgString(argstring string, outPath string, inPath string) bool {
 }
 
 //////
-// MARK: Response
+// MARK: Responses
 //////
+
+// inject API Token into taskpane.html
+func handleTaskpaneHTML(w http.ResponseWriter, r *http.Request) {
+	b, err := os.ReadFile("./dist/taskpane.html")
+	if err != nil {
+		http.Error(w, "handleTaskpaneHTML(): file not found", http.StatusNotFound)
+		return
+	}
+
+	tokenJS, _ := json.Marshal(apiToken)
+	out := bytes.Replace(b, []byte("__API_TOKEN__"), tokenJS, 1)
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write(out)
+}
 
 // create a random Hex string. Used for generating API token
 func mustRandomHex(n int) string {

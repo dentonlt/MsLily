@@ -67,6 +67,15 @@ interface RenderBuffer {
   shapeOptions : ShapeOptions;
 }
 
+//// API Token
+var apiToken : string = ""
+
+declare global {
+  interface Window {
+    API_TOKEN : string
+  }
+}
+
 //// HTML elements
 var taskpaneLogElement: HTMLTextAreaElement | null;
 var textareaSimple: MsLilyTextArea | null;
@@ -245,6 +254,9 @@ function getNewImageTag(): string {
  * called by OnReady(); assigns UI elements to variables, attaches handlers 
  */
 async function getHTMLElementHandles(): Promise<void> {
+
+  // get API token from HTML ...
+  apiToken = window.API_TOKEN;
 
   // inject build time into HTML
   const buildtag = document.getElementById("buildtag") as HTMLDivElement;
@@ -1393,9 +1405,13 @@ Office.onReady(async (info) => {
   // if this is the development build ... do dev things
   if (process.env.NODE_ENV === "development") {
     taskpaneLog(navigator.userAgent);
+  
+    taskpaneLog("apiToken = " + apiToken);
+
     var e = document.getElementById("button-deleteAllXML");
       e!.onclick = handlerButtonDeleteAllXML;
       e!.style.visibility = "visible";
+      
     var e = document.getElementById("button-localBrowserItemsShow");
       e!.onclick = handlerButtonLocalBrowserItemsShow;
       e!.style.visibility = "visible";
