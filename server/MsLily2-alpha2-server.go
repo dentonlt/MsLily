@@ -309,7 +309,7 @@ func validateRequest(w http.ResponseWriter, r *http.Request) bool {
 	}
 
 	// require caller to provide matching API token.
-	token := r.Header.Get("X-Api-Token")
+	token := r.Header.Get("X-API-Token")
 	if subtle.ConstantTimeCompare([]byte(token), []byte(apiToken)) != 1 {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return false

@@ -1334,7 +1334,12 @@ function getCode(): string {
 async function sendPostRequest(url: string, data: POSTData): Promise<POSTResponse | undefined> {
   try {
     // Axios uses generics <ResponseDataType, AxiosResponseWrapper, RequestDataType>
-    const response = await axios.post<POSTResponse>(url, data);
+    const config = {
+    headers: {
+        'X-API-Token': apiToken
+      }
+    };
+    const response = await axios.post<POSTResponse>(url, data, config);
 
     // Response data is already parsed as a TypeScript object
     console.log('Response data.message: ', response.data.message);
@@ -1411,7 +1416,7 @@ Office.onReady(async (info) => {
     var e = document.getElementById("button-deleteAllXML");
       e!.onclick = handlerButtonDeleteAllXML;
       e!.style.visibility = "visible";
-      
+
     var e = document.getElementById("button-localBrowserItemsShow");
       e!.onclick = handlerButtonLocalBrowserItemsShow;
       e!.style.visibility = "visible";
