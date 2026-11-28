@@ -284,23 +284,23 @@ func readAndParse(w http.ResponseWriter, r *http.Request, postData *POSTCode, re
 	return true
 }
 
-func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) bool {
+func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) (string, bool) {
 	// create private temp dir
 	//if tmp, err := os.MkdirTemp("", "render"); err != nil {
 	tmp, err := os.MkdirTemp("", "render")
 	if err != nil {
 		http.Error(w, "server error", http.StatusInternalServerError)
-		return false
+		return "", false
 	}
 	// defer os.RemoveAll(tmp) // clean up temp dir at function close
 	// log.Printf("handleRequests() made temp dir %s", tmp)
 
 	// write user input to a temp file, prepare output file path
 	inPath := filepath.Join(tmp, "score.ly")
-	outPath := filepath.Join(tmp, "score.png")
+
 	if err := os.WriteFile(inPath, []byte(postData.Code), 0o700); err != nil {
 		http.Error(w, "server error", http.StatusInternalServerError)
-		return false
+		return "", false
 	}
 	// log.Printf("handleRequests() made using temp dir %s", tmp)
 
@@ -319,7 +319,7 @@ func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) bool
 
 	if !filterArgString(argstring, tmp, inPath) {
 		log.Printf("Halting render: failed argstring filtering.")
-		return false
+		return "", false
 	}
 
 	// log.Printf("caller resolution = %d", resolution)
@@ -330,10 +330,10 @@ func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) bool
 	if out, err := cmd.CombinedOutput(); err != nil {
 		log.Printf("renderer failed: %v\n%s", err, out)
 		http.Error(w, "render failed", http.StatusInternalServerError)
-		return false
+		return "", false
 	}
 
-	return true
+	return tmp, true
 }
 
 // handle calls to /api/notes: read the POST body, write it to a temp file, run the external renderer, return the output.
@@ -351,9 +351,13 @@ func handleRequests(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// render
+	// render (call lilypond)
+	tmp, success := callRender(w, r, &postData)
+	if !success {
+		return
+	}
 
-	// 5. read & prepare image data
+	// crop image. lilypond -dcrop bashes staff-spacing ... can't use it.
 
 	// img []byte
 	/*img, err := os.ReadFile(outPath)
@@ -366,8 +370,9 @@ func handleRequests(w http.ResponseWriter, r *http.Request) {
 	// log.Printf("lilypond original output image read size: %d", len(img)) */
 
 	// read & crop from file 'outPath' into buffer
+	outPath := filepath.Join(tmp, "score.png")
 	var croppedBuf bytes.Buffer
-	err = cropImageFile(outPath, &croppedBuf, 0)
+	err := cropImageFile(outPath, &croppedBuf, 0)
 	if err != nil {
 		http.Error(w, "error cropping image", http.StatusInternalServerError)
 		log.Printf("error when cropping: %v", err)
