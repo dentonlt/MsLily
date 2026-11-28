@@ -47,10 +47,11 @@ type POSTresponse struct {
 }
 
 const (
-	addr       = "127.0.0.1:3000"                 // loopback only: unreachable from the network
-	addrAlt    = "localhost:3000"                 // used for Host validation
-	selfOrigin = "https://localhost:3000"         // what the add-in's pages will report as their origin
-	rendererEx = ".\\lilypond\\bin\\lilypond.exe" // placeholder: your external program, sits next to this exe
+	addr         = "127.0.0.1:3000"                 // loopback only: unreachable from the network
+	addrAlt      = "localhost:3000"                 // used for Host validation
+	maxImageSize = 4096 << 10                       // maximum file size handled
+	selfOrigin   = "https://localhost:3000"         // what the add-in's pages will report as their origin
+	rendererEx   = ".\\lilypond\\bin\\lilypond.exe" // placeholder: your external program, sits next to this exe
 )
 
 // explicit resolutions rather than testing for variants.
@@ -309,6 +310,18 @@ func readAndParse(w http.ResponseWriter, r *http.Request, postData *POSTCode, re
 	return true
 }
 
+type capWriter struct {
+	buf bytes.Buffer
+	max int
+}
+
+func (c *capWriter) Write(p []byte) (int, error) {
+	if c.buf.Len()+len(p) > c.max {
+		return len(p), nil
+	} // drop the excess
+	return c.buf.Write(p)
+}
+
 // create temp dir, write user data to file, check argString is valid, call lilypond
 func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) (string, bool) {
 	// create private temp dir
@@ -352,10 +365,12 @@ func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) (str
 	// log.Printf("caller resolution = %d", resolution)
 
 	// 4. call external executable
-
 	cmd := exec.CommandContext(ctx, exe, args...)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		log.Printf("callRender(): renderer failed: %v\n%s", err, out)
+	cw := &capWriter{max: 64 << 10}
+	cmd.Stdout, cmd.Stderr = cw, cw
+	err = cmd.Run()
+	if err != nil {
+		log.Printf("callRender(): renderer failed: %v\n%s", err, cw.buf.String())
 		http.Error(w, "render callRender(): failed", http.StatusInternalServerError)
 		return "", false
 	}
@@ -393,11 +408,17 @@ func handleRequests(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if len(croppedBuf.Bytes()) > maxImageSize {
+		log.Printf("handleRequests(): final image render over limit. Not returning.")
+		return
+	}
+
 	// send data back to caller :)
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(POSTresponse{Message: "okay!", Image: croppedBuf.Bytes()}); err != nil {
 		http.Error(w, "handleRequests(): JSON encoding error", http.StatusInternalServerError)
 		log.Printf("handleRequests(): error encoding JSON for response")
+		return
 	}
 
 	log.Printf("handleRequests() sent caller their cropped image (%d bytes). Success!", len(croppedBuf.Bytes()))
