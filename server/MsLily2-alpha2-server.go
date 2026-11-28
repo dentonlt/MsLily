@@ -336,6 +336,28 @@ func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) (str
 	return tmp, true
 }
 
+func cropImage(w http.ResponseWriter, tmpDir string, resolution int, imgData *[]byte, croppedBuf *(bytes.Buffer)) bool {
+
+	// read & crop from file 'outPath' into buffer
+	outPath := filepath.Join(tmpDir, "score.png")
+	err := cropImageFile(outPath, croppedBuf, 0)
+	if err != nil {
+		http.Error(w, "error cropping image", http.StatusInternalServerError)
+		log.Printf("error when cropping: %v", err)
+		return false
+	}
+
+	// re-append pHYs chunk ... needed for image resolution
+	*imgData, err = encodeWithDPI(croppedBuf.Bytes(), float64(resolution))
+	if err != nil {
+		http.Error(w, "error appending header to image data", http.StatusInternalServerError)
+		log.Printf("error in encodeWithDPI(): %v", err)
+		return false
+	}
+
+	return true
+}
+
 // handle calls to /api/notes: read the POST body, write it to a temp file, run the external renderer, return the output.
 func handleRequests(w http.ResponseWriter, r *http.Request) {
 
@@ -352,37 +374,15 @@ func handleRequests(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// render (call lilypond)
-	tmp, success := callRender(w, r, &postData)
+	tmpDir, success := callRender(w, r, &postData)
 	if !success {
 		return
 	}
 
 	// crop image. lilypond -dcrop bashes staff-spacing ... can't use it.
-
-	// img []byte
-	/*img, err := os.ReadFile(outPath)
-	if err != nil {
-		http.Error(w, "no output", http.StatusInternalServerError)
-		log.Printf("renderer output file not found: %v", err)
-		return
-	}
-
-	// log.Printf("lilypond original output image read size: %d", len(img)) */
-
-	// read & crop from file 'outPath' into buffer
-	outPath := filepath.Join(tmp, "score.png")
+	var imgData []byte
 	var croppedBuf bytes.Buffer
-	err := cropImageFile(outPath, &croppedBuf, 0)
-	if err != nil {
-		http.Error(w, "error cropping image", http.StatusInternalServerError)
-		log.Printf("error when cropping: %v", err)
-		return
-	}
-
-	imgData, err := encodeWithDPI(croppedBuf.Bytes(), float64(resolution))
-	if err != nil {
-		http.Error(w, "error appending header to image data", http.StatusInternalServerError)
-		log.Printf("error in encodeWithDPI(): %v", err)
+	if !cropImage(w, tmpDir, resolution, &imgData, &croppedBuf) {
 		return
 	}
 
