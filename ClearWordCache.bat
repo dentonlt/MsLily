@@ -1,6 +1,6 @@
 
 @echo off
-set "cacheDir=C:\Users\dentonlt\AppData\Local\Microsoft\Office\16.0\Wef"
+set "cacheDir=%LOCALAPPDATA%\Local\Microsoft\Office\16.0\Wef"
 
 :: if Word is running ... abort. Can't clear cache yet.
 tasklist | findstr /I "WINWORD.EXE" >NUL

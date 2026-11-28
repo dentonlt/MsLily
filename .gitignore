@@ -5,3 +5,4 @@ dist
 *.exe
 .vs
 taskpane\.vs
+license-list.txt
