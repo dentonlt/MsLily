@@ -47,6 +47,7 @@ type POSTresponse struct {
 
 const (
 	addr       = "127.0.0.1:3000"                 // loopback only: unreachable from the network
+	addrAlt    = "localhost:3000"                 // used for Host validation
 	selfOrigin = "https://localhost:3000"         // what the add-in's pages will report as their origin
 	rendererEx = ".\\lilypond\\bin\\lilypond.exe" // placeholder: your external program, sits next to this exe
 )
@@ -221,15 +222,24 @@ func filterArgString(argstring string, outPath string, inPath string) bool {
 
 func validateOriginAndMethod(w http.ResponseWriter, r *http.Request) bool {
 
-	// reject other origins; only allow selfOrigin (our own pages) to call this code.
-	if o := r.Header.Get("Origin"); o != "" && o != selfOrigin {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return false
-	}
-
 	// only allow POST request
 	if r.Method != http.MethodPost {
 		http.Error(w, "POST only", http.StatusMethodNotAllowed)
+		log.Printf("validateOriginAndMethod(): failed POST-only check.")
+		return false
+	}
+
+	// reject other origins; only allow selfOrigin (our own pages) to call this code.
+	if o := r.Header.Get("Origin"); o != "" && o != selfOrigin {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		log.Printf("validateOriginAndMethod(): failed Origin check.")
+		return false
+	}
+
+	// defend against DNS rebinding by checking Host (rebind could subvert origin check using "Origin is self")
+	if (r.Host != addr) && (r.Host != addrAlt) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		log.Printf("validateOriginAndMethod(): failed Host check.")
 		return false
 	}
 
@@ -343,6 +353,7 @@ func handleRequests(w http.ResponseWriter, r *http.Request) {
 
 	// error-check
 	if !validateOriginAndMethod(w, r) {
+		log.Printf("handleRequests(): failed origin & method validation. Ignoring request.")
 		return
 	}
 
