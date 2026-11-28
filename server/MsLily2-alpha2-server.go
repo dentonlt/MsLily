@@ -20,6 +20,7 @@ import (
 	"io/fs"
 	"log"
 	"math/big"
+	"mime"
 	"net"
 	"net/http"
 	"os"
@@ -81,9 +82,9 @@ func main() {
 
 	// Append to data dir C:\Users\X\AppData\Roaming\WordAddinServer
 	// call os.UserConfigDir(). That returns dirname & error message, but we'll take just the first return (dirname). Ignore second return by setting _
-	base, _ := os.UserConfigDir()                 // get %AppData%\Roaming
-	dir := filepath.Join(base, "WordAddinServer") // prepare subdir name
-	err := os.MkdirAll(dir, 0o700)                // mkdir
+	base, _ := os.UserConfigDir()               // get %AppData%\Roaming
+	dir := filepath.Join(base, "MsLily2Server") // prepare subdir name
+	err := os.MkdirAll(dir, 0o700)              // mkdir
 	if err != nil {
 		log.Fatal("failed to create data directory: ", err)
 	}
@@ -220,26 +221,40 @@ func filterArgString(argstring string, outPath string, inPath string) bool {
 // MARK: Response
 //////
 
-func validateOriginAndMethod(w http.ResponseWriter, r *http.Request) bool {
+// various security checks to ensure the incoming request is actually legit.
+func validateRequest(w http.ResponseWriter, r *http.Request) bool {
 
 	// only allow POST request
 	if r.Method != http.MethodPost {
 		http.Error(w, "POST only", http.StatusMethodNotAllowed)
-		log.Printf("validateOriginAndMethod(): failed POST-only check.")
+		// log.Printf("validateOriginAndMethod(): failed POST-only check.")
 		return false
 	}
 
 	// reject other origins; only allow selfOrigin (our own pages) to call this code.
 	if o := r.Header.Get("Origin"); o != "" && o != selfOrigin {
 		http.Error(w, "forbidden", http.StatusForbidden)
-		log.Printf("validateOriginAndMethod(): failed Origin check.")
+		// log.Printf("validateOriginAndMethod(): failed Origin check.")
 		return false
 	}
 
-	// defend against DNS rebinding by checking Host (rebind could subvert origin check using "Origin is self")
+	// checking Host (DNS rebind could subvert origin check by setting "Origin is self ... ")
 	if (r.Host != addr) && (r.Host != addrAlt) {
 		http.Error(w, "forbidden", http.StatusForbidden)
-		log.Printf("validateOriginAndMethod(): failed Host check.")
+		// log.Printf("validateOriginAndMethod(): failed Host check.")
+		return false
+	}
+
+	// only allow Sec-Fetch-Site == same-origin or blank
+	if s := r.Header.Get("Sec-Fetch-Site"); (s != "") && (s != "same-origin") {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		// log.Printf("validateOriginAndMethod(): failed Sec-Fetch-Site check (%s)", s)
+		return false
+	}
+
+	// require & only allow incoming data as application/json
+	if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt != "application/json" {
+		http.Error(w, "unsupported media type", http.StatusUnsupportedMediaType)
 		return false
 	}
 
@@ -351,9 +366,9 @@ func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) (str
 // handle calls to /api/notes: read the POST body, write it to a temp file, run the external renderer, return the output.
 func handleRequests(w http.ResponseWriter, r *http.Request) {
 
-	// error-check
-	if !validateOriginAndMethod(w, r) {
-		log.Printf("handleRequests(): failed origin & method validation. Ignoring request.")
+	// security & sanity chacks
+	if !validateRequest(w, r) {
+		log.Printf("handleRequests(): failed security validation. Ignoring request.")
 		return
 	}
 
