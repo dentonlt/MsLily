@@ -239,29 +239,29 @@ func validateOriginAndMethod(w http.ResponseWriter, r *http.Request) bool {
 func readAndParse(w http.ResponseWriter, r *http.Request, postData *POSTCode, resolution *int) bool {
 
 	// Cap request size at 32kb, then read the body.
-	log.Printf("handleRequests() reading input from %s", r.RemoteAddr)
+	log.Printf("readAndParse() reading input from %s", r.RemoteAddr)
 	input, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<15))
 	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return false
 	}
-	// log.Printf("handleRequests() read %d bytes. Parsing...", len(input))
+	// log.Printf("readAndParse() read %d bytes. Parsing...", len(input))
 
 	// 2. parse incoming request data (JSON)
 
 	if err := json.Unmarshal([]byte(input), &postData); err != nil {
 		http.Error(w, "invalid JSON", http.StatusBadRequest)
-		log.Printf("handleRequests(): error reading JSON: %v", err)
+		log.Printf("readAndParse(): error reading JSON: %v", err)
 		return false
 	}
 
 	*resolution, err = strconv.Atoi(postData.Resolution)
 	if err != nil {
 		http.Error(w, "server error", http.StatusInternalServerError)
-		log.Printf("handleRequests(): failed to convert resolution string to int: %v", err)
+		log.Printf("readAndParse(): failed to convert resolution string to int: %v", err)
 		return false
 	}
-	/*log.Printf("handleRequests() parsed JSON: Code length %d, LyArgs length %d", len(postData.Code), len(postData.LyArgs))
+	/*log.Printf("readAndParse() parsed JSON: Code length %d, LyArgs length %d", len(postData.Code), len(postData.LyArgs))
 	log.Printf("  .LyArgs = %s", postData.LyArgs)
 	log.Printf("  .Resolution = %d", resolution)
 	//*/
@@ -269,14 +269,14 @@ func readAndParse(w http.ResponseWriter, r *http.Request, postData *POSTCode, re
 	// stringconv input text
 	postData.Code, err = strconv.Unquote(postData.Code)
 	if err != nil {
-		log.Printf("handleRequests() failed to unquote postData.Code: %v", err)
+		log.Printf("readAndParse() failed to unquote postData.Code: %v", err)
 		http.Error(w, "Code string incorrectly unquoted", http.StatusBadRequest)
 		return false
 	}
 
 	postData.LyArgs, err = strconv.Unquote(postData.LyArgs)
 	if err != nil {
-		log.Printf("handleRequests() failed to unquote postData.LyArgs: %v", err)
+		log.Printf("readAndParse() failed to unquote postData.LyArgs: %v", err)
 		http.Error(w, "LyArgs string incorrectly unquoted", http.StatusBadRequest)
 		return false
 	}
@@ -289,20 +289,20 @@ func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) (str
 	//if tmp, err := os.MkdirTemp("", "render"); err != nil {
 	tmp, err := os.MkdirTemp("", "render")
 	if err != nil {
-		http.Error(w, "server error", http.StatusInternalServerError)
+		http.Error(w, "callRender(): error creating temp directory; halting", http.StatusInternalServerError)
 		return "", false
 	}
 	// defer os.RemoveAll(tmp) // clean up temp dir at function close
-	// log.Printf("handleRequests() made temp dir %s", tmp)
+	// log.Printf("callRender() made temp dir %s", tmp)
 
 	// write user input to a temp file, prepare output file path
 	inPath := filepath.Join(tmp, "score.ly")
 
 	if err := os.WriteFile(inPath, []byte(postData.Code), 0o700); err != nil {
-		http.Error(w, "server error", http.StatusInternalServerError)
+		http.Error(w, "callRender(): error writing user data to temp file; halting", http.StatusInternalServerError)
 		return "", false
 	}
-	// log.Printf("handleRequests() made using temp dir %s", tmp)
+	// log.Printf("callRender() made using temp dir %s", tmp)
 
 	// Locate lilypond.exe; prepare to run with 10s timeout.
 	self, _ := os.Executable()
@@ -310,15 +310,16 @@ func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) (str
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 
-	log.Printf("handleRequests() running lilypond with args: -fpng --png %s", postData.LyArgs)
-	// log.Printf("handleRequests() running %s with args: -fpng --png %s -o %s %s", exe, postData.LyArgs, tmp, inPath)
+	log.Printf("callRender() running lilypond with args: -fpng --png %s", postData.LyArgs)
+	// log.Printf("callRender() running %s with args: -fpng --png %s -o %s %s", exe, postData.LyArgs, tmp, inPath)
+
 	// 20261125: lilypond -dcrop bashes staff-spacing ... can't use it. Use our own crop algorithm instead.
 
 	argstring := "-fpng --png " + postData.LyArgs + " -o " + tmp + " " + inPath
 	args := strings.Split(argstring, " ")
 
 	if !filterArgString(argstring, tmp, inPath) {
-		log.Printf("Halting render: failed argstring filtering.")
+		log.Printf("callRender(): Halting - failed argstring filtering.")
 		return "", false
 	}
 
@@ -328,8 +329,8 @@ func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) (str
 
 	cmd := exec.CommandContext(ctx, exe, args...)
 	if out, err := cmd.CombinedOutput(); err != nil {
-		log.Printf("renderer failed: %v\n%s", err, out)
-		http.Error(w, "render failed", http.StatusInternalServerError)
+		log.Printf("callRender(): renderer failed: %v\n%s", err, out)
+		http.Error(w, "render callRender(): failed", http.StatusInternalServerError)
 		return "", false
 	}
 
@@ -342,16 +343,16 @@ func cropImage(w http.ResponseWriter, tmpDir string, resolution int, imgData *[]
 	outPath := filepath.Join(tmpDir, "score.png")
 	err := cropImageFile(outPath, croppedBuf, 0)
 	if err != nil {
-		http.Error(w, "error cropping image", http.StatusInternalServerError)
-		log.Printf("error when cropping: %v", err)
+		http.Error(w, "cropImage(): error cropping image", http.StatusInternalServerError)
+		log.Printf("cropImage(): error when cropping: %v", err)
 		return false
 	}
 
 	// re-append pHYs chunk ... needed for image resolution
 	*imgData, err = encodeWithDPI(croppedBuf.Bytes(), float64(resolution))
 	if err != nil {
-		http.Error(w, "error appending header to image data", http.StatusInternalServerError)
-		log.Printf("error in encodeWithDPI(): %v", err)
+		http.Error(w, "cropImage(): error appending header to image data", http.StatusInternalServerError)
+		log.Printf("cropImage(): error in encodeWithDPI(): %v", err)
 		return false
 	}
 
@@ -389,8 +390,8 @@ func handleRequests(w http.ResponseWriter, r *http.Request) {
 	// send data back to caller :)
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(POSTresponse{Message: "okay!", Image: imgData}); err != nil {
-		http.Error(w, "JSON encoding error", http.StatusInternalServerError)
-		log.Printf("error encoding JSON for response")
+		http.Error(w, "handleRequests(): JSON encoding error", http.StatusInternalServerError)
+		log.Printf("handleRequests(): error encoding JSON for response")
 	}
 
 	log.Printf("handleRequests() sent caller their cropped image (%d bytes). Success!", len(croppedBuf.Bytes()))
