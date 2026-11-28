@@ -8,9 +8,11 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/subtle"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"hash/crc32"
@@ -71,6 +73,9 @@ const (
 // count of currently-running lilypond instances ...
 var instanceCount = 0
 
+// token applied to HTML headers ... generated on each run of the server
+var apiToken = ""
+
 // explicit resolutions rather than testing for variants.
 //
 //	argstring := "-dcrop -fpng --png " + postData.LyArgs + " -o " + tmp + " " + inPath
@@ -125,6 +130,8 @@ func main() {
 	//////
 	// SERVER
 	//////
+
+	apiToken = mustRandomHex(32)
 
 	// Routes: "/" serves the embedded files, "/api/render" is the exec endpoint.
 	//sub, _ := fs.Sub(staticFiles, "static")        // strip the "static/" prefix
@@ -239,6 +246,15 @@ func filterArgString(argstring string, outPath string, inPath string) bool {
 // MARK: Response
 //////
 
+// create a random Hex string. Used for generating API token
+func mustRandomHex(n int) string {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return hex.EncodeToString(b)
+}
+
 // various security checks to ensure the incoming request is actually legit.
 func validateRequest(w http.ResponseWriter, r *http.Request) bool {
 
@@ -273,6 +289,13 @@ func validateRequest(w http.ResponseWriter, r *http.Request) bool {
 	// require & only allow incoming data as application/json
 	if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt != "application/json" {
 		http.Error(w, "unsupported media type", http.StatusUnsupportedMediaType)
+		return false
+	}
+
+	// require caller to provide matching API token.
+	token := r.Header.Get("X-Api-Token")
+	if subtle.ConstantTimeCompare([]byte(token), []byte(apiToken)) != 1 {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return false
 	}
 
@@ -322,6 +345,27 @@ func readAndParse(w http.ResponseWriter, r *http.Request, postData *POSTCode, re
 		log.Printf("readAndParse() failed to unquote postData.LyArgs: %v", err)
 		http.Error(w, "LyArgs string incorrectly unquoted", http.StatusBadRequest)
 		return false
+	}
+
+	return true
+}
+
+// wait for other instances of lilypond to finish. Exit false after waiting maxDelay seconds.
+func awaitConcurrentInstances(maxDelay int) bool {
+
+	delayed := 0
+	for {
+		if instanceCount >= instanceMax {
+			time.Sleep(1 * time.Second)
+			delayed++
+
+			if delayed >= maxDelay {
+				log.Printf("awaitConcurrentInstances(): too many concurrent lilypond instances; timeout, aborting.")
+				return false
+			}
+		} else {
+			break
+		}
 	}
 
 	return true
@@ -381,21 +425,10 @@ func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) (str
 	cw := &capWriter{max: 64 << 10}
 	cmd.Stdout, cmd.Stderr = cw, cw
 
-	maxDelay := 3
-	delayed := 0
-	for {
-		if instanceCount >= instanceMax {
-			time.Sleep(1 * time.Second)
-			delayed++
-
-			if delayed >= maxDelay {
-				log.Printf("callRender(): too many concurrent lilypond instances; waited three seconds, now aborting.")
-				http.Error(w, "render callRender(): failed", http.StatusInternalServerError)
-				return "", false
-			}
-		} else {
-			break
-		}
+	// wait up to N seconds for other lilypond instances to finish ... then abort.
+	if !awaitConcurrentInstances(3) {
+		http.Error(w, "callRender(): timeout awaiting other lilypond instances; failed", http.StatusInternalServerError)
+		return "", false
 	}
 
 	instanceCount++
@@ -403,7 +436,7 @@ func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) (str
 	instanceCount--
 	if err != nil {
 		log.Printf("callRender(): renderer failed: %v\n%s", err, cw.buf.String())
-		http.Error(w, "render callRender(): failed", http.StatusInternalServerError)
+		http.Error(w, "callRender(): renderer failed", http.StatusInternalServerError)
 		return "", false
 	}
 
