@@ -46,6 +46,19 @@ type POSTresponse struct {
 	Image   []byte `json:"img"`
 }
 
+type capWriter struct {
+	buf bytes.Buffer
+	max int
+}
+
+// method for writing to capWriter ...
+func (c *capWriter) Write(p []byte) (int, error) {
+	if c.buf.Len()+len(p) > c.max {
+		return len(p), nil
+	} // drop the excess
+	return c.buf.Write(p)
+}
+
 const (
 	addr         = "127.0.0.1:3000"                 // loopback only: unreachable from the network
 	addrAlt      = "localhost:3000"                 // used for Host validation
@@ -308,18 +321,6 @@ func readAndParse(w http.ResponseWriter, r *http.Request, postData *POSTCode, re
 	}
 
 	return true
-}
-
-type capWriter struct {
-	buf bytes.Buffer
-	max int
-}
-
-func (c *capWriter) Write(p []byte) (int, error) {
-	if c.buf.Len()+len(p) > c.max {
-		return len(p), nil
-	} // drop the excess
-	return c.buf.Write(p)
 }
 
 // create temp dir, write user data to file, check argString is valid, call lilypond
