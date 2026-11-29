@@ -70,6 +70,32 @@ const (
 	instanceMax  = 2                                // limit concurrent lilypond instances
 )
 
+// sampleRenderCode is used by cachingRender(). See notes there.
+const sampleRenderCode = `% MsLily formatting for small, inline images
+\version "2.26"
+
+\paper { 
+paper-height = 150 \mm
+indent = 0 \mm
+oddFooterMarkup =##f
+oddHeaderMarkup =##f
+bookTitleMarkup = ##f
+scoreTitleMarkup = ##f
+system-system-spacing.padding = #0
+}
+
+\layout { 
+line-width = 159\mm
+ragged-right = ##t
+}
+
+#(set-global-staff-size 22)
+\pointAndClickOff
+
+\score { { \relative c' { 
+c1
+} } }`
+
 // count of currently-running lilypond instances ...
 var instanceCount = 0
 
@@ -89,6 +115,7 @@ var allowedUserLyFlags = map[string]bool{
 	"-dresolution=600":         true,
 	"-dresolution=1200":        true,
 	"-dpixmap-format=pngalpha": true,
+	"-dno-point-and-click":     true,
 }
 
 // DISABLED: go:embed static
@@ -260,6 +287,71 @@ func handleTaskpaneHTML(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Write(out)
+
+	// refresh cache ... this should make the user's first render chipper :)
+	cachingRender()
+}
+
+/** called (background) at first load of taskpane.html. This updates caches to speed user's first call. */
+func cachingRender() {
+
+	// create tempdir
+	tmpDir, err := os.MkdirTemp("", "render")
+	if err != nil {
+		log.Printf("minimalRender(): error creating temp directory; halting")
+		return
+	}
+	defer os.RemoveAll(tmpDir) // we don't want to keep these files. Delete them ASAP!
+
+	// dump a copy of our minimal ly code to temp file
+	buf := []byte(sampleRenderCode)
+	minimalFile := filepath.Join(tmpDir, "cachingRender.ly")
+	err = os.WriteFile(minimalFile, buf, 0644)
+	if err != nil {
+		log.Printf("minimalRender(): error preparing cachingRender.ly; aborting")
+		return
+	}
+
+	// set up execution context ...
+	self, err := os.Executable()
+	if err != nil {
+		log.Printf("minimalRender(): error getting path to running server; aborting")
+		return
+	}
+	exe := filepath.Join(filepath.Dir(self), rendererEx)
+	//ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	//defer cancel()
+
+	// call lilypond ...
+	argstring := "-fpng --png -dno-point-and-click -dresolution=300 -o " + tmpDir + " " + minimalFile
+	args := strings.Split(argstring, " ")
+	cmd := exec.Command(exe, args...)
+	cmd.Dir = tmpDir // run lilypond in the temp dir
+	cmd.Env = []string{
+		"SystemRoot=" + os.Getenv("SystemRoot"), // dunno if this is good or bad ... hmm ...
+		"TEMP=" + tmpDir,
+		"TMP=" + tmpDir,
+		// add PATH only if lilypond/gs genuinely need it; test without
+	}
+
+	cmd.WaitDelay = 2 * time.Second
+	cw := &capWriter{max: 64 << 10}
+	cmd.Stdout, cmd.Stderr = cw, cw
+
+	// wait up to N seconds for other lilypond instances to finish ... then abort.
+	if !awaitConcurrentInstances(3) {
+		log.Printf("minimalRender(): timeout awaiting other lilypond instances; aborting")
+		return
+	}
+
+	instanceCount++
+	err = cmd.Run()
+	instanceCount--
+	if err != nil {
+		log.Printf("minimalRender(): renderer failed: %v\n%s", err, cw.buf.String())
+		return
+	}
+
 }
 
 // create a random Hex string. Used for generating API token
@@ -408,17 +500,21 @@ func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) (str
 	// log.Printf("callRender() made using temp dir %s", tmp)
 
 	// Locate lilypond.exe; prepare to run with 10s timeout.
-	self, _ := os.Executable()
+	self, err := os.Executable()
+	if err != nil {
+		log.Printf("callRender(): error getting path to running server; halting")
+		return "", false
+	}
 	exe := filepath.Join(filepath.Dir(self), rendererEx)
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 
-	log.Printf("callRender() running lilypond with args: -fpng --png %s", postData.LyArgs)
+	log.Printf("callRender() running lilypond with args: -fpng --png -dno-point-and-click %s", postData.LyArgs)
 	// log.Printf("callRender() running %s with args: -fpng --png %s -o %s %s", exe, postData.LyArgs, tmp, inPath)
 
 	// 20261125: lilypond -dcrop bashes staff-spacing ... can't use it. Use our own crop algorithm instead.
 
-	argstring := "-fpng --png " + postData.LyArgs + " -o " + tmpDir + " " + inPath
+	argstring := "-fpng --png -dno-point-and-click " + postData.LyArgs + " -o " + tmpDir + " " + inPath
 	args := strings.Split(argstring, " ")
 
 	if !filterArgString(argstring, tmpDir, inPath) {
