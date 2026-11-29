@@ -70,8 +70,10 @@ const (
 	instanceMax  = 2                                // limit concurrent lilypond instances
 )
 
-// sampleRenderCode is used by cachingRender(). See notes there.
-const sampleRenderCode = `% MsLily formatting for small, inline images
+// values used by warmingRender(). See notes there.
+var lastWarming time.Time = time.Now().Add(-warmingInterval) // initially, we want to run our warming code ...
+const warmingInterval = 5 * time.Minute
+const warmingCode = `% MsLily formatting for small, inline images
 \version "2.26"
 
 \paper { 
@@ -276,6 +278,13 @@ func filterArgString(argstring string, outPath string, inPath string) bool {
 
 // inject API Token into taskpane.html
 func handleTaskpaneHTML(w http.ResponseWriter, r *http.Request) {
+	// refresh cache ... this should make the user's first render chipper :)
+	// run concurrently:
+	if time.Since(lastWarming) >= warmingInterval {
+		lastWarming = time.Now()
+		go warmingRender()
+	}
+
 	b, err := os.ReadFile("./dist/taskpane.html")
 	if err != nil {
 		http.Error(w, "handleTaskpaneHTML(): file not found", http.StatusNotFound)
@@ -287,35 +296,32 @@ func handleTaskpaneHTML(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Write(out)
-
-	// refresh cache ... this should make the user's first render chipper :)
-	cachingRender()
 }
 
 /** called (background) at first load of taskpane.html. This updates caches to speed user's first call. */
-func cachingRender() {
+func warmingRender() {
 
 	// create tempdir
 	tmpDir, err := os.MkdirTemp("", "render")
 	if err != nil {
-		log.Printf("minimalRender(): error creating temp directory; halting")
+		log.Printf("warmingRender(): error creating temp directory; halting")
 		return
 	}
 	defer os.RemoveAll(tmpDir) // we don't want to keep these files. Delete them ASAP!
 
 	// dump a copy of our minimal ly code to temp file
-	buf := []byte(sampleRenderCode)
+	buf := []byte(warmingCode)
 	minimalFile := filepath.Join(tmpDir, "cachingRender.ly")
 	err = os.WriteFile(minimalFile, buf, 0644)
 	if err != nil {
-		log.Printf("minimalRender(): error preparing cachingRender.ly; aborting")
+		log.Printf("warmingRender(): error preparing cachingRender.ly; aborting")
 		return
 	}
 
 	// set up execution context ...
 	self, err := os.Executable()
 	if err != nil {
-		log.Printf("minimalRender(): error getting path to running server; aborting")
+		log.Printf("warmingRender(): error getting path to running server; aborting")
 		return
 	}
 	exe := filepath.Join(filepath.Dir(self), rendererEx)
@@ -340,7 +346,7 @@ func cachingRender() {
 
 	// wait up to N seconds for other lilypond instances to finish ... then abort.
 	if !awaitConcurrentInstances(3) {
-		log.Printf("minimalRender(): timeout awaiting other lilypond instances; aborting")
+		log.Printf("warmingRender(): timeout awaiting other lilypond instances; aborting")
 		return
 	}
 
@@ -348,9 +354,11 @@ func cachingRender() {
 	err = cmd.Run()
 	instanceCount--
 	if err != nil {
-		log.Printf("minimalRender(): renderer failed: %v\n%s", err, cw.buf.String())
+		log.Printf("warmingRender(): renderer failed: %v\n%s", err, cw.buf.String())
 		return
 	}
+
+	log.Printf("warmingRender(): ran successfully.")
 
 }
 
