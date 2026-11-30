@@ -31,6 +31,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 // incoming JSON from add-in (code and note)
@@ -277,6 +280,34 @@ func filterArgString(argstring string, outPath string, inPath string) bool {
 // MARK: Responses
 //////
 
+/** create job object for wrapping a running process */
+func newJob() (windows.Handle, error) {
+
+	// create new job object
+	job, err := windows.CreateJobObject(nil, nil)
+	if err != nil {
+		return 0, err
+	}
+
+	// settings: kill on close, limit memory & process count
+	// consider adding JOB_OBJECT_LIMIT_PROCESS_TIME (uses PerProcessUserTimeLimit)
+	var info windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+	info.BasicLimitInformation.LimitFlags =
+		windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE |
+			windows.JOB_OBJECT_LIMIT_PROCESS_MEMORY |
+			windows.JOB_OBJECT_LIMIT_ACTIVE_PROCESS
+	info.BasicLimitInformation.ActiveProcessLimit = 4 // lilypond + gs + slack
+	info.ProcessMemoryLimit = 1 << 30                 // 1 GiB
+	_, err = windows.SetInformationJobObject(job,
+		windows.JobObjectExtendedLimitInformation,
+		uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info)))
+	if err != nil {
+		return 0, err
+	}
+
+	return job, err
+}
+
 /** called (background) by handleTaskpaneHTML(). Rendering sets up caches; speed user's first call. */
 func warmingRender() {
 
@@ -294,6 +325,13 @@ func warmingRender() {
 	err = os.WriteFile(minimalFile, buf, 0644)
 	if err != nil {
 		log.Printf("warmingRender(): error preparing cachingRender.ly; aborting")
+		return
+	}
+
+	// create job object to wrap/manage execution
+	job, err := newJob()
+	if err != nil {
+		log.Printf("warmingRender(): could not allocate job object; aborting")
 		return
 	}
 
@@ -326,15 +364,24 @@ func warmingRender() {
 		log.Printf("warmingRender(): timeout awaiting other lilypond instances; aborting")
 		return
 	}
+
 	instanceCount++
 
-	err = cmd.Run() // run it
-
-	instanceCount--
+	err = cmd.Start() // run it!
 	if err != nil {
-		log.Printf("warmingRender(): renderer failed: %v\n%s", err, cw.buf.String())
+		log.Printf("warmingRender(): renderer startup failed: %v\n%s", err, cw.buf.String())
 		return
 	}
+	// wrap in job:
+	h, _ := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, uint32(cmd.Process.Pid))
+	windows.AssignProcessToJobObject(job, h)
+	defer windows.CloseHandle(job)
+	if err = cmd.Wait(); err != nil {
+		log.Printf("warmingRender(): renderer exec.Command() returned errors: %v\n%s", err, cw.buf.String())
+		return
+	}
+
+	instanceCount--
 
 	log.Printf("warmingRender(): ran successfully.")
 
@@ -507,6 +554,13 @@ func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) (str
 	}
 	// log.Printf("callRender() made using temp dir %s", tmp)
 
+	// create job object to wrap/manage execution
+	job, err := newJob()
+	if err != nil {
+		log.Printf("callRender(): could not allocate job object; aborting")
+		return "", false
+	}
+
 	// Locate lilypond.exe; prepare to run with 10s timeout.
 	self, err := os.Executable()
 	if err != nil {
@@ -548,7 +602,19 @@ func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) (str
 	}
 	instanceCount++
 
-	err = cmd.Run() // do it!
+	err = cmd.Start() // run it!
+	if err != nil {
+		log.Printf("callRender(): renderer startup failed: %v\n%s", err, cw.buf.String())
+		return "", false
+	}
+	// wrap in job:
+	h, _ := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, uint32(cmd.Process.Pid))
+	windows.AssignProcessToJobObject(job, h)
+	defer windows.CloseHandle(job)
+	if err = cmd.Wait(); err != nil {
+		log.Printf("callRender(): renderer exec.Command() returned errors: %v\n%s", err, cw.buf.String())
+		return "", false
+	}
 
 	instanceCount--
 	if err != nil {
