@@ -91,6 +91,7 @@ var checkBoxPageAttach: HTMLInputElement | null;
 var buttonReplace: HTMLButtonElement | null;
 var imgPreviewElement: HTMLImageElement | null;
 var labelPreviewZoom: HTMLLabelElement | null;
+var buttonRender: HTMLButtonElement | null;
 var buttonPreviewZoomIn: HTMLButtonElement | null;
 var buttonPreviewZoomOut: HTMLButtonElement | null;
 var buttonLocalBrowserClipboardShow: HTMLButtonElement | null;
@@ -267,7 +268,9 @@ async function getHTMLElementHandles(): Promise<void> {
   // TODO: all these need null checks before assignment ...
 
   // Textarea Editor
-  document.getElementById("button-render")!.onclick = handlerButtonRender;
+  buttonRender = document.getElementById("button-render") as HTMLButtonElement;
+    buttonRender!.onclick = handlerButtonRender
+
   document.getElementById("button-insert")!.onclick = handlerButtonInsert;
 
   buttonReplace = document.getElementById("button-replace") as HTMLButtonElement;
@@ -752,12 +755,15 @@ async function handlerButtonRender() : Promise<void> {
   // taskpaneLog("handlerButtonRender(): Resolution = " + renderBuffer.resolution);
 
   var imgEl = document.getElementById("img-preview") as HTMLImageElement;
+  buttonRender!.disabled = true;
   await sendPostRequest(
     'https://localhost:3000/api/notes',
     { code: JSON.stringify(getCode()),
       lyargs: JSON.stringify(addedFlags),
       resolution: JSON.stringify(renderBuffer.resolution)}
     ).then((response) => {
+    
+    buttonRender!.disabled = false;
     if (response) {
       taskpaneLog("Success! POST response received: " + response.message, {tee:true});
 
