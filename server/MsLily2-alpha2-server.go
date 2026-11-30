@@ -118,6 +118,7 @@ var allowedUserLyFlags = map[string]bool{
 	"-dresolution=1200":        true,
 	"-dpixmap-format=pngalpha": true,
 	"-dno-point-and-click":     true,
+	"-dbackend=cairo":          true,
 }
 
 // DISABLED: go:embed static
@@ -276,29 +277,7 @@ func filterArgString(argstring string, outPath string, inPath string) bool {
 // MARK: Responses
 //////
 
-// inject API Token into taskpane.html
-func handleTaskpaneHTML(w http.ResponseWriter, r *http.Request) {
-	// refresh cache ... this should make the user's first render chipper :)
-	// run concurrently:
-	if time.Since(lastWarming) >= warmingInterval {
-		lastWarming = time.Now()
-		go warmingRender()
-	}
-
-	b, err := os.ReadFile("./dist/taskpane.html")
-	if err != nil {
-		http.Error(w, "handleTaskpaneHTML(): file not found", http.StatusNotFound)
-		return
-	}
-
-	tokenJS, _ := json.Marshal(apiToken)
-	out := bytes.Replace(b, []byte("__API_TOKEN__"), tokenJS, 1)
-
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write(out)
-}
-
-/** called (background) at first load of taskpane.html. This updates caches to speed user's first call. */
+/** called (background) by handleTaskpaneHTML(). Rendering sets up caches; speed user's first call. */
 func warmingRender() {
 
 	// create tempdir
@@ -328,18 +307,16 @@ func warmingRender() {
 	//ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	//defer cancel()
 
-	// call lilypond ...
+	// call lilypond ... use 'standard' arguments
 	argstring := "-fpng --png -dno-point-and-click -dresolution=300 -o " + tmpDir + " " + minimalFile
 	args := strings.Split(argstring, " ")
-	cmd := exec.Command(exe, args...)
-	cmd.Dir = tmpDir // run lilypond in the temp dir
+	cmd := exec.Command(exe, args...) // get command struct for execution ...
+	cmd.Dir = tmpDir                  // run lilypond in the temp dir
 	cmd.Env = []string{
 		"SystemRoot=" + os.Getenv("SystemRoot"), // dunno if this is good or bad ... hmm ...
 		"TEMP=" + tmpDir,
 		"TMP=" + tmpDir,
-		// add PATH only if lilypond/gs genuinely need it; test without
 	}
-
 	cmd.WaitDelay = 2 * time.Second
 	cw := &capWriter{max: 64 << 10}
 	cmd.Stdout, cmd.Stderr = cw, cw
@@ -349,9 +326,10 @@ func warmingRender() {
 		log.Printf("warmingRender(): timeout awaiting other lilypond instances; aborting")
 		return
 	}
-
 	instanceCount++
-	err = cmd.Run()
+
+	err = cmd.Run() // run it
+
 	instanceCount--
 	if err != nil {
 		log.Printf("warmingRender(): renderer failed: %v\n%s", err, cw.buf.String())
@@ -360,6 +338,28 @@ func warmingRender() {
 
 	log.Printf("warmingRender(): ran successfully.")
 
+}
+
+// inject API Token into taskpane.html
+func handleTaskpaneHTML(w http.ResponseWriter, r *http.Request) {
+	// refresh cache ... this should make the user's first render chipper :)
+	// run concurrently:
+	if time.Since(lastWarming) >= warmingInterval {
+		lastWarming = time.Now()
+		go warmingRender()
+	}
+
+	b, err := os.ReadFile("./dist/taskpane.html")
+	if err != nil {
+		http.Error(w, "handleTaskpaneHTML(): file not found", http.StatusNotFound)
+		return
+	}
+
+	tokenJS, _ := json.Marshal(apiToken)
+	out := bytes.Replace(b, []byte("__API_TOKEN__"), tokenJS, 1)
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write(out)
 }
 
 // create a random Hex string. Used for generating API token
@@ -517,12 +517,10 @@ func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) (str
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 
-	log.Printf("callRender() running lilypond with args: -fpng --png -dno-point-and-click %s", postData.LyArgs)
-	// log.Printf("callRender() running %s with args: -fpng --png %s -o %s %s", exe, postData.LyArgs, tmp, inPath)
-
 	// 20261125: lilypond -dcrop bashes staff-spacing ... can't use it. Use our own crop algorithm instead.
+	argstring := "-fpng --png -dno-point-and-click -dbackend=cairo " + postData.LyArgs + " -o " + tmpDir + " " + inPath
+	log.Printf("callRender() running lilypond with args: %s", argstring)
 
-	argstring := "-fpng --png -dno-point-and-click " + postData.LyArgs + " -o " + tmpDir + " " + inPath
 	args := strings.Split(argstring, " ")
 
 	if !filterArgString(argstring, tmpDir, inPath) {
@@ -533,26 +531,25 @@ func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) (str
 	// log.Printf("caller resolution = %d", resolution)
 
 	// 4. call external executable
-	cmd := exec.CommandContext(ctx, exe, args...)
-	cmd.Dir = tmpDir // run lilypond in the temp dir
+	cmd := exec.CommandContext(ctx, exe, args...) // get command struct for execution ...
+	cmd.Dir = tmpDir                              // run lilypond in the temp dir
 	cmd.Env = []string{
 		"SystemRoot=" + os.Getenv("SystemRoot"), // dunno if this is good or bad ... hmm ...
 		"TEMP=" + tmpDir,
 		"TMP=" + tmpDir,
-		// add PATH only if lilypond/gs genuinely need it; test without
 	}
 	cmd.WaitDelay = 2 * time.Second
 	cw := &capWriter{max: 64 << 10}
 	cmd.Stdout, cmd.Stderr = cw, cw
-
 	// wait up to N seconds for other lilypond instances to finish ... then abort.
 	if !awaitConcurrentInstances(3) {
 		http.Error(w, "callRender(): timeout awaiting other lilypond instances; failed", http.StatusInternalServerError)
 		return "", false
 	}
-
 	instanceCount++
-	err = cmd.Run()
+
+	err = cmd.Run() // do it!
+
 	instanceCount--
 	if err != nil {
 		log.Printf("callRender(): renderer failed: %v\n%s", err, cw.buf.String())
