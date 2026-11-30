@@ -518,7 +518,7 @@ func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) (str
 	defer cancel()
 
 	// 20261125: lilypond -dcrop bashes staff-spacing ... can't use it. Use our own crop algorithm instead.
-	argstring := "-fpng --png -dno-point-and-click -dbackend=cairo " + postData.LyArgs + " -o " + tmpDir + " " + inPath
+	argstring := "-fpng --png -dno-point-and-click " + postData.LyArgs + " -o " + tmpDir + " " + inPath
 	log.Printf("callRender() running lilypond with args: %s", argstring)
 
 	args := strings.Split(argstring, " ")
