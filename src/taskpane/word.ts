@@ -92,6 +92,7 @@ var buttonReplace: HTMLButtonElement | null;
 var imgPreviewElement: HTMLImageElement | null;
 var labelPreviewZoom: HTMLLabelElement | null;
 var buttonRender: HTMLButtonElement | null;
+var buttonInsert: HTMLButtonElement | null;
 var buttonPreviewZoomIn: HTMLButtonElement | null;
 var buttonPreviewZoomOut: HTMLButtonElement | null;
 var buttonLocalBrowserClipboardShow: HTMLButtonElement | null;
@@ -269,9 +270,10 @@ async function getHTMLElementHandles(): Promise<void> {
 
   // Textarea Editor
   buttonRender = document.getElementById("button-render") as HTMLButtonElement;
-    buttonRender!.onclick = handlerButtonRender
+    buttonRender!.onclick = handlerButtonRender;
 
-  document.getElementById("button-insert")!.onclick = handlerButtonInsert;
+  buttonInsert = document.getElementById("button-insert") as HTMLButtonElement;
+    buttonInsert!.onclick = handlerButtonInsert;
 
   buttonReplace = document.getElementById("button-replace") as HTMLButtonElement;
   buttonReplace!.onclick = handlerButtonReplace;
@@ -922,6 +924,8 @@ async function handlerButtonInsert(): Promise<void> {
 
   taskpaneLog("handlerButtonInsert() starts", {verbosity : 1});
 
+  buttonInsert!.disabled = true;
+
   // if we have no preview image ... or, if the preview image is stale, replace it.
   if ((renderBuffer.img == "")
     ||(renderBuffer.codeAdvanced != textareaAdvanced!.getValue())
@@ -946,18 +950,23 @@ async function handlerButtonInsert(): Promise<void> {
     if(success)
       pushEditorsToXML(uid);
     // on error, the insertImageAs*() functions display an error message. No need to double up.
-          
+    
     taskpaneLog("handlerButtonInsert() ends");
 
   }); // end Word.run()
   
+  buttonInsert!.disabled = false;
+
 } // end handlerButtonInsert()
 
 /**
  * Deletes image at current selection, then calls handlerButtonInsert()
  */
 async function handlerButtonReplace(): Promise<void> {
+
   taskpaneLog("handlerButtonReplace() runs.");
+
+  buttonReplace!.disabled = true;
 
   Word.run(async (context) => {
 
@@ -1027,6 +1036,7 @@ async function handlerButtonReplace(): Promise<void> {
     }
   });
   taskpaneLog("handlerButtonReplace() ends");
+  buttonReplace!.disabled = true;
 }
 
 /**
