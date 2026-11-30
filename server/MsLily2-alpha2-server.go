@@ -288,7 +288,7 @@ func filterArgString(argstring string, outPath string, inPath string) bool {
 // MARK: Responses
 //////
 
-/** create job object for wrapping a running process */
+/** create job object for wrapping a running process. Note 10s processing timeout. */
 func newJob() (windows.Handle, error) {
 
 	// create new job object
@@ -303,9 +303,11 @@ func newJob() (windows.Handle, error) {
 	info.BasicLimitInformation.LimitFlags =
 		windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE |
 			windows.JOB_OBJECT_LIMIT_PROCESS_MEMORY |
-			windows.JOB_OBJECT_LIMIT_ACTIVE_PROCESS
-	info.BasicLimitInformation.ActiveProcessLimit = 4 // lilypond + gs + slack
-	info.ProcessMemoryLimit = 1 << 30                 // 1 GiB
+			windows.JOB_OBJECT_LIMIT_ACTIVE_PROCESS |
+			windows.JOB_OBJECT_LIMIT_PROCESS_TIME
+	info.BasicLimitInformation.ActiveProcessLimit = 4                                  // lilypond + gs + slack
+	info.ProcessMemoryLimit = 1 << 30                                                  // 1 GiB
+	info.BasicLimitInformation.PerProcessUserTimeLimit = int64(10 * time.Second / 100) // using 100ns units
 	_, err = windows.SetInformationJobObject(job,
 		windows.JobObjectExtendedLimitInformation,
 		uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info)))
@@ -370,14 +372,14 @@ func warmingRender() {
 		return
 	}
 	exe := filepath.Join(filepath.Dir(self), rendererEx)
-	//ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
-	//defer cancel()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
 
 	// call lilypond ... use 'standard' arguments
 	argstring := "-fpng --png -dno-point-and-click -dresolution=300 -o " + tmpDir + " " + minimalFile
 	args := strings.Split(argstring, " ")
-	cmd := exec.Command(exe, args...)       // get command struct for execution ...
-	cmd.SysProcAttr = &syscall.SysProcAttr{ // begin process in suspended state (avoids race before allocation to job object)
+	cmd := exec.CommandContext(ctx, exe, args...) // get command struct for execution ...
+	cmd.SysProcAttr = &syscall.SysProcAttr{       // begin process in suspended state (avoids race before allocation to job object)
 		CreationFlags: windows.CREATE_SUSPENDED, // 0x00000004
 	}
 	cmd.Dir = tmpDir    // run lilypond in the temp dir
@@ -386,7 +388,7 @@ func warmingRender() {
 		"TEMP=" + tmpDir,
 		"TMP=" + tmpDir,
 	}
-	cmd.WaitDelay = 2 * time.Second
+	cmd.WaitDelay = 2 * time.Second // when process finishes, force close after 2s
 	cw := &capWriter{max: 64 << 10}
 	cmd.Stdout, cmd.Stderr = cw, cw
 
