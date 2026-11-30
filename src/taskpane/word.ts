@@ -1255,7 +1255,7 @@ async function handlerEventSelectionChange(eventArgs: Office.DocumentSelectionCh
  * Adjust render size (set-global-staff-size) to match size dropdown box
  * 
  * @remarks
- * This is called by handleRenderButton() to update the code just befor render.
+ * This is called by handlerButtonRender() to update the code just befor render.
 */
 async function adjustRenderSize() : Promise<void>  {
   const origAdvText = textareaAdvanced!.getValue();
@@ -1278,7 +1278,7 @@ async function adjustRenderSize() : Promise<void>  {
  * Adjust render width (line-width) to fit width of current document
  * 
  * @remarks
- * This is called by handleButtonRender() to update the code just before render.
+ * This is called by handlerButtonRender() to update the code just before render.
  * 
  */
 async function adjustLineWidth(): Promise<void>  {
