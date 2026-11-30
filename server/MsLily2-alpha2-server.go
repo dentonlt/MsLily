@@ -15,6 +15,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"hash/crc32"
 	"image"
 	"image/png"
@@ -30,6 +31,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 	"unsafe"
 
@@ -71,6 +73,12 @@ const (
 	selfOrigin   = "https://localhost:3000"         // what the add-in's pages will report as their origin
 	rendererEx   = ".\\lilypond\\bin\\lilypond.exe" // placeholder: your external program, sits next to this exe
 	instanceMax  = 2                                // limit concurrent lilypond instances
+)
+
+/** for NtResumeProcess support; see func ResumeProcess() */
+var (
+	modntdll            = windows.NewLazySystemDLL("ntdll.dll")
+	procNtResumeProcess = modntdll.NewProc("NtResumeProcess")
 )
 
 // values used by warmingRender(). See notes there.
@@ -308,6 +316,26 @@ func newJob() (windows.Handle, error) {
 	return job, err
 }
 
+/** resume a suspended process. Used when starting lilypond in suspended state. */
+func resumeProcess(pid uint32) error {
+
+	// open suspended process ...
+	handle, err := windows.OpenProcess(windows.PROCESS_SUSPEND_RESUME, false, pid)
+	if err != nil {
+		return fmt.Errorf("resumeProcess(): failed to open process: %w", err)
+	}
+	defer windows.CloseHandle(handle)
+
+	// Invoke NtResumeProcess(ProcessHandle)
+	ntStatus, _, _ := procNtResumeProcess.Call(uintptr(handle))
+	if ntStatus != 0 {
+		// Convert NTSTATUS error code to a standard Windows error
+		return windows.NTStatus(ntStatus)
+	}
+
+	return nil
+}
+
 /** called (background) by handleTaskpaneHTML(). Rendering sets up caches; speed user's first call. */
 func warmingRender() {
 
@@ -348,9 +376,12 @@ func warmingRender() {
 	// call lilypond ... use 'standard' arguments
 	argstring := "-fpng --png -dno-point-and-click -dresolution=300 -o " + tmpDir + " " + minimalFile
 	args := strings.Split(argstring, " ")
-	cmd := exec.Command(exe, args...) // get command struct for execution ...
-	cmd.Dir = tmpDir                  // run lilypond in the temp dir
-	cmd.Env = []string{
+	cmd := exec.Command(exe, args...)       // get command struct for execution ...
+	cmd.SysProcAttr = &syscall.SysProcAttr{ // begin process in suspended state (avoids race before allocation to job object)
+		CreationFlags: windows.CREATE_SUSPENDED, // 0x00000004
+	}
+	cmd.Dir = tmpDir    // run lilypond in the temp dir
+	cmd.Env = []string{ // give cmd a limited set of environment variables
 		"SystemRoot=" + os.Getenv("SystemRoot"), // dunno if this is good or bad ... hmm ...
 		"TEMP=" + tmpDir,
 		"TMP=" + tmpDir,
@@ -367,16 +398,18 @@ func warmingRender() {
 
 	instanceCount++
 
-	startTime := time.Now()
-	err = cmd.Start() // run it!
+	err = cmd.Start() // start process (suspended)
 	if err != nil {
 		log.Printf("warmingRender(): renderer startup failed: %v\n%s", err, cw.buf.String())
 		return
 	}
-	// wrap in job:
+	// wrap in job while suspended:
 	h, _ := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, uint32(cmd.Process.Pid))
 	windows.AssignProcessToJobObject(job, h)
 	defer windows.CloseHandle(job)
+
+	startTime := time.Now()
+	resumeProcess(uint32(cmd.Process.Pid)) // resume!
 	err = cmd.Wait()
 	durTime := time.Since(startTime) // stop timer before if/test ... JIC
 
@@ -592,8 +625,11 @@ func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) (str
 
 	// 4. call external executable
 	cmd := exec.CommandContext(ctx, exe, args...) // get command struct for execution ...
-	cmd.Dir = tmpDir                              // run lilypond in the temp dir
-	cmd.Env = []string{
+	cmd.SysProcAttr = &syscall.SysProcAttr{       // begin process in suspended state (avoids race before allocation to job object)
+		CreationFlags: windows.CREATE_SUSPENDED, // 0x00000004
+	}
+	cmd.Dir = tmpDir    // run lilypond in the temp dir
+	cmd.Env = []string{ // give cmd a limited set of environment variables
 		"SystemRoot=" + os.Getenv("SystemRoot"), // dunno if this is good or bad ... hmm ...
 		"TEMP=" + tmpDir,
 		"TMP=" + tmpDir,
@@ -608,7 +644,6 @@ func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) (str
 	}
 	instanceCount++
 
-	startTime := time.Now()
 	err = cmd.Start() // run it!
 	if err != nil {
 		log.Printf("callRender(): renderer startup failed: %v\n%s", err, cw.buf.String())
@@ -618,6 +653,9 @@ func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) (str
 	h, _ := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, uint32(cmd.Process.Pid))
 	windows.AssignProcessToJobObject(job, h)
 	defer windows.CloseHandle(job)
+
+	startTime := time.Now()
+	resumeProcess(uint32(cmd.Process.Pid)) // resume!
 	err = cmd.Wait()
 	durTime := time.Since(startTime)
 
