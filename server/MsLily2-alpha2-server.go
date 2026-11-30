@@ -367,6 +367,7 @@ func warmingRender() {
 
 	instanceCount++
 
+	startTime := time.Now()
 	err = cmd.Start() // run it!
 	if err != nil {
 		log.Printf("warmingRender(): renderer startup failed: %v\n%s", err, cw.buf.String())
@@ -376,12 +377,17 @@ func warmingRender() {
 	h, _ := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, uint32(cmd.Process.Pid))
 	windows.AssignProcessToJobObject(job, h)
 	defer windows.CloseHandle(job)
-	if err = cmd.Wait(); err != nil {
+	err = cmd.Wait()
+	durTime := time.Since(startTime) // stop timer before if/test ... JIC
+
+	if err != nil {
 		log.Printf("warmingRender(): renderer exec.Command() returned errors: %v\n%s", err, cw.buf.String())
 		return
 	}
 
 	instanceCount--
+
+	log.Printf("warmingRender(): lilypond process time: real %s / user %s / sys %s", durTime, cmd.ProcessState.UserTime(), cmd.ProcessState.SystemTime())
 
 	log.Printf("warmingRender(): ran successfully.")
 
@@ -602,6 +608,7 @@ func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) (str
 	}
 	instanceCount++
 
+	startTime := time.Now()
 	err = cmd.Start() // run it!
 	if err != nil {
 		log.Printf("callRender(): renderer startup failed: %v\n%s", err, cw.buf.String())
@@ -611,8 +618,11 @@ func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) (str
 	h, _ := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, uint32(cmd.Process.Pid))
 	windows.AssignProcessToJobObject(job, h)
 	defer windows.CloseHandle(job)
-	if err = cmd.Wait(); err != nil {
-		log.Printf("callRender(): renderer exec.Command() returned errors: %v\n%s", err, cw.buf.String())
+	err = cmd.Wait()
+	durTime := time.Since(startTime)
+
+	if err != nil {
+		log.Printf("callRenders(): renderer exec.Command() returned errors: %v\n%s", err, cw.buf.String())
 		return "", false
 	}
 
@@ -622,6 +632,8 @@ func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) (str
 		http.Error(w, "callRender(): renderer failed", http.StatusInternalServerError)
 		return "", false
 	}
+
+	log.Printf("callRender(): lilypond process time: real %s / user %s / sys %s", durTime, cmd.ProcessState.UserTime(), cmd.ProcessState.SystemTime())
 
 	return tmpDir, true
 }
