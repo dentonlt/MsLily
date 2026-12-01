@@ -605,16 +605,26 @@ async function getAltTextDescriptionList() : Promise<string[]> {
     const bodyImages = context.document.body.inlinePictures;
     const headerImages = context.document.sections.getFirst().getHeader(Word.HeaderFooterType.primary).inlinePictures;
     const footerImages = context.document.sections.getFirst().getFooter(Word.HeaderFooterType.primary).inlinePictures;
+    const bodyShapes = context.document.body.shapes;
+    const headerShapes = context.document.sections.getFirst().getHeader(Word.HeaderFooterType.primary).shapes;
+    const footerShapes = context.document.sections.getFirst().getFooter(Word.HeaderFooterType.primary).shapes;
+
     bodyImages.load("items/altTextDescription");
     headerImages.load("items/altTextDescription");
     footerImages.load("items/altTextDescription");
+    bodyShapes.load("items/altTextDescription");
+    headerShapes.load("items/altTextDescription");
+    footerShapes.load("items/altTextDescription");
     await context.sync();
 
     const bodyImagesArray = bodyImages.items.map((p) => {return p.altTextDescription;});
     const headerImagesArray = headerImages.items.map((p) => {return p.altTextDescription;});
     const footerImagesArray = footerImages.items.map((p) => {return p.altTextDescription;});
-    
-    const collated = bodyImagesArray.concat(headerImagesArray, footerImagesArray);
+    const bodyShapesArray = bodyShapes.items.map((p) => {return p.altTextDescription;});
+    const footerShapesArray = footerShapes.items.map((p) => {return p.altTextDescription;});
+    const headerShapesArray = headerShapes.items.map((p) => {return p.altTextDescription;});
+
+    const collated = bodyImagesArray.concat(headerImagesArray, footerImagesArray, bodyShapesArray, headerShapesArray, footerShapesArray);
 
     return collated;
   });
@@ -644,7 +654,6 @@ async function fixDuplicateImageUIDs() : Promise<number> {
     // peek at next earlier value. Array is sorted, so duplicates will be next to each other.
     if(val == listUIDText[i-1]) {
       count++;
-      taskpaneLog("Fixing duplicate: " + val);
       const start = performance.now();
 
       const XML = await msl_XMLPartMgr!.getByID(val); // this step is slow ... unavoidable? :(
@@ -652,8 +661,56 @@ async function fixDuplicateImageUIDs() : Promise<number> {
       XML.id = newUID;
       await msl_XMLPartMgr!.add(XML); // this adds a copy of the XML under the new tag ...
 
-      // we still haven't actually hunted down the image and changed its tag ... 
+      // TODO: we still haven't actually hunted down the image and changed its tag ...
+      // find the image inside of InlinePicture or Shape, and change its altTextDescription to newUID. Slow, unavoidable.
 
+      await Word.run(async (context) => {
+        const bodyImages = context.document.body.inlinePictures;
+        const headerImages = context.document.sections.getFirst().getHeader(Word.HeaderFooterType.primary).inlinePictures;
+        const footerImages = context.document.sections.getFirst().getFooter(Word.HeaderFooterType.primary).inlinePictures;
+        const bodyShapes = context.document.body.shapes;
+        const headerShapes = context.document.sections.getFirst().getHeader(Word.HeaderFooterType.primary).shapes;
+        const footerShapes = context.document.sections.getFirst().getFooter(Word.HeaderFooterType.primary).shapes;
+        bodyImages.load("items/altTextDescription");
+        headerImages.load("items/altTextDescription");
+        footerImages.load("items/altTextDescription");
+        bodyShapes.load("items/altTextDescription");
+        headerShapes.load("items/altTextDescription");
+        footerShapes.load("items/altTextDescription");
+        await context.sync();
+
+        var done = false;
+
+        const allImages = bodyImages.items.concat(headerImages.items, footerImages.items);
+        const allShapes = bodyShapes.items.concat(headerShapes.items, footerShapes.items);
+
+        /* for (const img of allImages) {
+          if (img.altTextDescription === val) {
+            img.altTextDescription = newUID;
+            await context.sync();
+            done = true;
+            taskpaneLog("Fixed: " + val + " -> " + newUID);
+            break;
+          }
+        }
+
+        if(!done) {
+          for (const shape of allShapes) {
+            if (shape.altTextDescription === val) {
+              shape.altTextDescription = newUID;
+              await context.sync();
+              done = true;
+              taskpaneLog("Fixed: " + val + " -> " + newUID);
+              break;
+            }
+          }
+        } */
+
+        if(!done) {
+          taskpaneLog("fixDuplicateImageUIDs(): could not find image/shape to fix. Failed.");
+        }
+
+      });
       const dur = performance.now() - start;
       taskpaneLog("Fix took " + dur + "ms");
     }
