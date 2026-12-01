@@ -1,18 +1,57 @@
-_updated 2026 11 28 dentonlt_
-
-![screenshot of MsLily2 on Word for Windows](SampleScreenshot.png)
-
 # MsLily2 [alpha2]
 
-MsLily2 is a Word AddIn for adding music notation to documents using [lilypond](https://lilypond.org).
+MsLily2  is a Word Add-in for people who write about music. The Add-in supports editing brief music snippets inside of Word using [lilypond](https://lilypond.org).
 
-The AddIn provides a taskpane with a lilypond editor. To perform the render, this project provides a local server (.exe) that presents the taskpane to Word, receives and parses the user's lilypond code, calls lilypond, then crops the image appropriately before insertion.
+![screenshot of MsLily2 on Word for Windows](SampleScreenshot_Desktop.png)
 
-Tested on Word for Windows and the Web (server .exe only tested on Windows at time of writing). Pre-release intention is to run on Windows and Mac (right now, Linux is bonus but likely).
+
+
+The Add-in provides a taskpane with a lilypond editor. To perform the render, this project provides a local server (.exe) that presents the taskpane to Word, receives and parses the user's lilypond code, calls lilypond, then crops the image appropriately before insertion.
+
+Currently tested and runs on Word for Windows and the Web (server .exe only tested on Windows at time of writing). The real intention is to run on Windows and Mac (Linux server + Word for Web is a bonus but likely).
+
+# Installing the Add-in, Building the Server
+
+**Install the Add-in**
+
+"Installing the Add-in to MS Word" means asking Word to accept `manifest.xml`. This project serves up the taskpane (from https://localhost:3000), so I sideload:
+
+1: [manually sideload to Office on the Web](https://learn.microsoft.com/en-us/office/dev/add-ins/testing/sideload-office-add-ins-for-testing):
+  - open [Word on the Web](https://word.cloud.microsoft/)
+  - create a blank document
+  - Ribbon -> Home -> Add-In -> More Settings -> Upload My Add-In
+  - Upload `manifest.xml`
+  - All being well, start the server and press the MsLily button in the Home Ribbon:
+    ![alt text](SampleScreenshot_WebRibbon.png)
+
+2: [sideload to Word for Windows Desktop via a shared folder](https://learn.microsoft.com/en-us/office/dev/add-ins/testing/create-a-network-shared-folder-catalog-for-task-pane-and-content-add-ins). This is my 'normal' method.
+* From the MS instructions, follow _Share a Folder_ and then _Configure the Trust Manually_.
+
+
+**Build the Taskpane and Server**
+
+Currently, I'm building on VS Code / Windows. You'll need npm and golang. To webpack the taskpane and assets:
+
+`npm run build:dev`
+
+Build the server with:
+
+`.\rebuild-server.ps1`
+
+
+**Place lilypond, start server**
+
+At alpha, the server requires lilypond be located at ``.\lilypond`` ... so unzip it alongside the server and ``.\dist``.
+
+All being well, start the server. The first time this runs, it will make and place a certificate for HTTPS (requires trust approval):
+
+`.\MsLily-alpha2-server.exe`
+
+
 
 # History
 
-This is a complete rewrite of MsLily, the original VSTO-based Word AddIn performing the same tasks. I wrote the latter around 2016 and it still works ... but Microsoft is moving away from VSTO. MsLily2 is lighter and faster.
+This is a complete rewrite of [MsLily](https://www.dentonlt.com/mslily), the original VSTO-based Word Add-in performing the same tasks. I wrote the latter around 2016 and it still works ... but Microsoft is moving away from VSTO. MsLily2 is lighter and faster.
 
 # Changes
 
