@@ -4,9 +4,15 @@ MsLily2  is a Word Add-in for people who write about music. The Add-in supports 
 
 ![screenshot of MsLily2 on Word for Windows](SampleScreenshot_Desktop.png)
 
-
-
-The Add-in provides a taskpane with a lilypond editor. To perform the render, this project provides a local server (.exe) that presents the taskpane to Word, receives and parses the user's lilypond code, calls lilypond, then crops the image appropriately before insertion.
+The Add-in provides:
+* a local server (.exe) that provides a taskpane (HTML) to Word, receives and parses the user's lilypond code, calls lilypond, then crops the image appropriately before insertion
+* a taskpane including
+  * a text editor with a few handy buttons
+  * storing the user's lilypond code to the document XML ... making it possible to continually edit/update the notation inside of Word
+  * formatting the image on insertion
+  * transparency/opaque, resolution, size, etc.
+  * boilerplate wrapper for individuals just starting lilypond
+  * full editor for experienced lilypond users
 
 Currently tested and runs on Word for Windows and the Web (server .exe only tested on Windows at time of writing). The real intention is to run on Windows and Mac (Linux server + Word for Web is a bonus but likely).
 
@@ -51,18 +57,20 @@ All being well, start the server. The first time this runs, it will make and pla
 
 # History
 
-This is a complete rewrite of [MsLily](https://www.dentonlt.com/mslily), the original VSTO-based Word Add-in performing the same tasks. I wrote the latter around 2016 and it still works ... but Microsoft is moving away from VSTO. MsLily2 is lighter and faster.
+This is a complete rewrite of [MsLily](https://www.dentonlt.com/mslily), the original VSTO-based Word Add-in performing the same tasks. I wrote the latter around 2016 and it still works ... but Microsoft is moving away from VSTO.
+
+MsLily2 is lighter, faster, and open source.
 
 # Changes
 
-- Sept-Oct 2026: recoding
-- Nov 2026: 'alpha2'; code released via GitHub
+- Sept-Oct 2026: 'alpha1' - MsLily rewrite
+- Nov-Dec 2026: 'alpha2', code released via GitHub
 
 # Upcoming
 
 I'll call the project 'beta' and make a proper release when the following are complete:
 
-- copy/paste-between-documents support
+- ~~copy/paste-between-documents support~~
 - error handling & messaging
 - installer for Windows installations
 - auto-preview of user's image
