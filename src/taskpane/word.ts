@@ -681,9 +681,10 @@ async function fixDuplicateImageUIDs() : Promise<number> {
         const bodyShapes = context.document.body.shapes;
         const headerShapes = context.document.sections.getFirst().getHeader(Word.HeaderFooterType.primary).shapes;
         const footerShapes = context.document.sections.getFirst().getFooter(Word.HeaderFooterType.primary).shapes;
+
         bodyShapes.load("items/altTextDescription");
         headerShapes.load("items/altTextDescription");
-        footerShapes.load("items/altTextDescription");
+        footerShapes.load("items/altTextDescription")
         await context.sync();
 
         const allShapes = bodyShapes.items.concat(headerShapes.items, footerShapes.items);
@@ -718,7 +719,7 @@ async function fixDuplicateImageUIDs() : Promise<number> {
       });
       const dur = performance.now() - start;
       taskpaneLog("Fix took " + dur + "ms");
-    } 
+    } // end if (this looks like a duplicate UID)
   } // end for(each UID in string[] from getAltTextDescriptionList())
 
   taskpaneLog("fixDuplicateImageUIDs(): found " + count + " duplicates");

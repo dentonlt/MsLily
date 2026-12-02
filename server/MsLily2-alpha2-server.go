@@ -172,14 +172,16 @@ func main() {
 	// SERVER
 	//////
 
-	apiToken = mustRandomHex(32)
+	apiToken = mustRandomHex(32) // injected into taskpane.html
 
-	// Routes: "/" serves the embedded files, "/api/render" is the exec endpoint.
-	//sub, _ := fs.Sub(staticFiles, "static")        // strip the "static/" prefix
 	mux := http.NewServeMux()                                               // create mutiplexer for routing
 	mux.Handle("/", requestNoCaching(http.FileServer(http.Dir("./dist/")))) // handle root by serving local FS
 	mux.Handle("/taskpane.html", requestNoCaching(http.HandlerFunc(handleTaskpaneHTML)))
-	mux.HandleFunc("/api/notes", handleRequests) // handle calls to /api/notes by calling handleRequests()
+	mux.HandleFunc("/api/notes", handleRequests)                                  // handle calls to /api/notes by calling handleRequests()
+	mux.HandleFunc("/api/warming", func(w http.ResponseWriter, r *http.Request) { // trigger warmingRender()
+		go warmingRender()
+		w.WriteHeader(http.StatusAccepted)
+	})
 
 	log.Println("server is listening on", selfOrigin, "; close with Ctrl+C")
 	log.Fatal(http.ListenAndServeTLS(addr, certPath, keyPath, mux))
@@ -341,6 +343,13 @@ func resumeProcess(pid uint32) error {
 /** called (background) by handleTaskpaneHTML(). Rendering sets up caches; speed user's first call. */
 func warmingRender() {
 
+	// check debounce time
+	if time.Since(lastWarming) < warmingInterval {
+		log.Printf("warmingRender(): lastWarming < warmingInterval; skipping.")
+		return
+	}
+	lastWarming = time.Now()
+
 	// create tempdir
 	tmpDir, err := os.MkdirTemp("", "render")
 	if err != nil {
@@ -351,10 +360,10 @@ func warmingRender() {
 
 	// dump a copy of our minimal ly code to temp file
 	buf := []byte(warmingCode)
-	minimalFile := filepath.Join(tmpDir, "cachingRender.ly")
+	minimalFile := filepath.Join(tmpDir, "warmingRender.ly")
 	err = os.WriteFile(minimalFile, buf, 0644)
 	if err != nil {
-		log.Printf("warmingRender(): error preparing cachingRender.ly; aborting")
+		log.Printf("warmingRender(): error preparing warmingRender.ly; aborting")
 		return
 	}
 
@@ -432,10 +441,7 @@ func warmingRender() {
 func handleTaskpaneHTML(w http.ResponseWriter, r *http.Request) {
 	// refresh cache ... this should make the user's first render chipper :)
 	// run concurrently:
-	if time.Since(lastWarming) >= warmingInterval {
-		lastWarming = time.Now()
-		go warmingRender()
-	}
+	go warmingRender()
 
 	b, err := os.ReadFile("./dist/taskpane.html")
 	if err != nil {
@@ -661,11 +667,6 @@ func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) (str
 	err = cmd.Wait()
 	durTime := time.Since(startTime)
 
-	if err != nil {
-		log.Printf("callRenders(): renderer exec.Command() returned errors: %v\n%s", err, cw.buf.String())
-		return "", false
-	}
-
 	instanceCount--
 	if err != nil {
 		log.Printf("callRender(): renderer failed: %v\n%s", err, cw.buf.String())
@@ -673,7 +674,7 @@ func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) (str
 		return "", false
 	}
 
-	log.Printf("callRender(): lilypond process time: real %s / user %s / sys %s", durTime, cmd.ProcessState.UserTime(), cmd.ProcessState.SystemTime())
+	log.Printf("callRender(): lilypond run time: real %s / user %s / sys %s", durTime, cmd.ProcessState.UserTime(), cmd.ProcessState.SystemTime())
 
 	return tmpDir, true
 }
