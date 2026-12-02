@@ -638,7 +638,7 @@ async function fixDuplicateImageUIDs() : Promise<number> {
   // get array of UIDs
   const listUIDText = await getAltTextDescriptionList();
 
-  if(listUIDText.length < 2)
+  if(listUIDText.length <= 1)
     return 0; //nothing to do
 
   taskpaneLog("fixDuplicateImageUIDs(): checking " + listUIDText.length + " image UIDs ...");
@@ -649,73 +649,78 @@ async function fixDuplicateImageUIDs() : Promise<number> {
   // We don't need to check whether array[0] has a duplicate ... we'll start at array[length] and
   // work down to [0], so it's already been checked.
   var count = 0;
+  var lastCheckedUID : string | undefined = undefined; // remember last checked UID; only need to check that one once
+
   for(let i = listUIDText.length-1; i > 0; i--) {
-    var val = listUIDText.pop(); // remove last (current) array member ...
+
+    // get & remove last (current) array member ...
+    var origUID = listUIDText.pop();
+
+    // if this is same as last UID checked ... skip it. We've already handled that UID
+    if(origUID == lastCheckedUID) {
+      listUIDText.pop();
+      count++; // we already handled this duplicate; count it as done
+      continue;
+    }
+
+    // remember this UID for next iteration
+    lastCheckedUID = origUID;
+
     // peek at next earlier value. Array is sorted, so duplicates will be next to each other.
-    if(val == listUIDText[i-1]) {
+    if(origUID == listUIDText[i-1]) {
       count++;
       const start = performance.now();
 
-      const XML = await msl_XMLPartMgr!.getByID(val); // this step is slow ... unavoidable? :(
-      const newUID = getNewImageTag();
-      XML.id = newUID;
-      await msl_XMLPartMgr!.add(XML); // this adds a copy of the XML under the new tag ...
-
-      // TODO: we still haven't actually hunted down the image and changed its tag ...
-      // find the image inside of InlinePicture or Shape, and change its altTextDescription to newUID. Slow, unavoidable.
-
+      const XML = await msl_XMLPartMgr!.getByID(origUID); // this step is slow ... unavoidable? :(
+      
+      // now we hunt the duplicates, find by matching altTextDescription; replace UID, copy XML to new UID
+      // All images (inline & floating) appear in Shapes collection, so we only check Shapes.
       await Word.run(async (context) => {
-        const bodyImages = context.document.body.inlinePictures;
-        const headerImages = context.document.sections.getFirst().getHeader(Word.HeaderFooterType.primary).inlinePictures;
-        const footerImages = context.document.sections.getFirst().getFooter(Word.HeaderFooterType.primary).inlinePictures;
+
+        // shapes can appear in many places ...
         const bodyShapes = context.document.body.shapes;
         const headerShapes = context.document.sections.getFirst().getHeader(Word.HeaderFooterType.primary).shapes;
         const footerShapes = context.document.sections.getFirst().getFooter(Word.HeaderFooterType.primary).shapes;
-        bodyImages.load("items/altTextDescription");
-        headerImages.load("items/altTextDescription");
-        footerImages.load("items/altTextDescription");
         bodyShapes.load("items/altTextDescription");
         headerShapes.load("items/altTextDescription");
         footerShapes.load("items/altTextDescription");
         await context.sync();
 
-        var done = false;
-
-        const allImages = bodyImages.items.concat(headerImages.items, footerImages.items);
         const allShapes = bodyShapes.items.concat(headerShapes.items, footerShapes.items);
 
-        /* for (const img of allImages) {
-          if (img.altTextDescription === val) {
-            img.altTextDescription = newUID;
-            await context.sync();
-            done = true;
-            taskpaneLog("Fixed: " + val + " -> " + newUID);
-            break;
-          }
-        }
+        var first = true;
+        var done = false;
 
-        if(!done) {
+        try {
           for (const shape of allShapes) {
-            if (shape.altTextDescription === val) {
-              shape.altTextDescription = newUID;
-              await context.sync();
-              done = true;
-              taskpaneLog("Fixed: " + val + " -> " + newUID);
-              break;
+            if (shape.altTextDescription === origUID) {
+              if(first) { // ignore first appearance of the UID ... it's the 'original'
+                first = false; 
+              } else {
+                XML.id = getNewImageTag();
+                shape.altTextDescription = XML.id;
+                await msl_XMLPartMgr!.add(XML); // this adds a copy of the XML under the new tag ...
+                await context.sync();
+                taskpaneLog("Fixed Shape: " + origUID + " -> " + XML.id);
+                done = true;
+              }
             }
           }
-        } */
+        } catch (error) {
+          taskpaneLog("fixDuplicateImageUIDs(): caught error while hunting for duplicates: " + error);
+        }
+        //*/
 
         if(!done) {
-          taskpaneLog("fixDuplicateImageUIDs(): could not find image/shape to fix. Failed.");
+          taskpaneLog("fixDuplicateImageUIDs(): did not find image/shape duplicate to fix. Failed.");
         }
 
       });
       const dur = performance.now() - start;
       taskpaneLog("Fix took " + dur + "ms");
-    }
-    
-  }
+    } 
+  } // end for(each UID in string[] from getAltTextDescriptionList())
+
   taskpaneLog("fixDuplicateImageUIDs(): found " + count + " duplicates");
   return count;
 }
@@ -785,7 +790,7 @@ async function handlerTabs(event: Event): Promise<void> {
 
 // reset the editor content
 function handlerButtonReset() : void {
-  taskpaneLog("handlerReset() runs");
+  // taskpaneLog("handlerReset() runs");
   setTextAreaContent(textareaSimple!, msl_lyDefaultCode);
   setTextAreaContent(textareaAdvanced!, msl_lyWrapperSimple);
 }
@@ -1040,7 +1045,7 @@ async function handlerButtonReplace(): Promise<void> {
     var sumPics = countPics + countShapes;
     
     // 20261030: weird quirk. An image may be stored once but appear in both collections.
-    // if it appears in both collections ... if it's an InlinePic and we can use the default
+    // if it appears in both collections ... it's an InlinePic and we can use the default
     // handleButtonInsert() without changes. If the image is only in ShapesCollection,
     // we need to copy out its properties, tick 'page-attach', and apply/restore the old
     // properties to the new image after it is inserted.
