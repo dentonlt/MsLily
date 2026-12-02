@@ -352,7 +352,7 @@ async function getHTMLElementHandles(): Promise<void> {
         //}
     });
   
-  window.addEventListener("beforeUnload", () => {
+ /* window.addEventListener("beforeUnload", () => {
     // load countActiveTaskpanes from localbrowser.storage
     const rawData : string | null = localStorage.getItem(msl_StorageKeyCountTaskpanes);
     if(rawData) {
@@ -374,7 +374,7 @@ async function getHTMLElementHandles(): Promise<void> {
     } else {
       console.log("handlerUnload() rec'd no data from localStorage. Aborting.");
     }
-  });
+  });//*/
 
   /* var pKey = Office.context.partitionKey
   if(pKey) {
@@ -601,33 +601,40 @@ async function pushEditorsToXML(uid : string) : Promise<void> {
 */
 async function getAltTextDescriptionList() : Promise<string[]> {
 
-  return Word.run(async (context) => {
-    const bodyImages = context.document.body.inlinePictures;
-    const headerImages = context.document.sections.getFirst().getHeader(Word.HeaderFooterType.primary).inlinePictures;
-    const footerImages = context.document.sections.getFirst().getFooter(Word.HeaderFooterType.primary).inlinePictures;
-    const bodyShapes = context.document.body.shapes;
-    const headerShapes = context.document.sections.getFirst().getHeader(Word.HeaderFooterType.primary).shapes;
-    const footerShapes = context.document.sections.getFirst().getFooter(Word.HeaderFooterType.primary).shapes;
+  if (Office.context.requirements.isSetSupported("WordApi", "1.2")) {
+   // Code that uses API members from the WordApi 1.2 requirement set.
 
-    bodyImages.load("items/altTextDescription");
-    headerImages.load("items/altTextDescription");
-    footerImages.load("items/altTextDescription");
-    bodyShapes.load("items/altTextDescription");
-    headerShapes.load("items/altTextDescription");
-    footerShapes.load("items/altTextDescription");
-    await context.sync();
+    return Word.run(async (context) => {
+      const bodyImages = context.document.body.inlinePictures;
+      const headerImages = context.document.sections.getFirst().getHeader(Word.HeaderFooterType.primary).inlinePictures;
+      const footerImages = context.document.sections.getFirst().getFooter(Word.HeaderFooterType.primary).inlinePictures;
+      const bodyShapes = context.document.body.shapes;
+      const headerShapes = context.document.sections.getFirst().getHeader(Word.HeaderFooterType.primary).shapes;
+      const footerShapes = context.document.sections.getFirst().getFooter(Word.HeaderFooterType.primary).shapes;
 
-    const bodyImagesArray = bodyImages.items.map((p) => {return p.altTextDescription;});
-    const headerImagesArray = headerImages.items.map((p) => {return p.altTextDescription;});
-    const footerImagesArray = footerImages.items.map((p) => {return p.altTextDescription;});
-    const bodyShapesArray = bodyShapes.items.map((p) => {return p.altTextDescription;});
-    const footerShapesArray = footerShapes.items.map((p) => {return p.altTextDescription;});
-    const headerShapesArray = headerShapes.items.map((p) => {return p.altTextDescription;});
+      bodyImages.load("items/altTextDescription");
+      headerImages.load("items/altTextDescription");
+      footerImages.load("items/altTextDescription");
+      bodyShapes.load("items/altTextDescription");
+      headerShapes.load("items/altTextDescription");
+      footerShapes.load("items/altTextDescription");
+      await context.sync();
 
-    const collated = bodyImagesArray.concat(headerImagesArray, footerImagesArray, bodyShapesArray, headerShapesArray, footerShapesArray);
+      const bodyImagesArray = bodyImages.items.map((p) => {return p.altTextDescription;});
+      const headerImagesArray = headerImages.items.map((p) => {return p.altTextDescription;});
+      const footerImagesArray = footerImages.items.map((p) => {return p.altTextDescription;});
+      const bodyShapesArray = bodyShapes.items.map((p) => {return p.altTextDescription;});
+      const footerShapesArray = footerShapes.items.map((p) => {return p.altTextDescription;});
+      const headerShapesArray = headerShapes.items.map((p) => {return p.altTextDescription;});
 
-    return collated;
-  });
+      const collated = bodyImagesArray.concat(headerImagesArray, footerImagesArray, bodyShapesArray, headerShapesArray, footerShapesArray);
+
+      return collated;
+    });
+  } else {
+    taskpaneLog("getAltTextDescriptionList(): WordApi 1.2 not supported. Cannot read AltTextDescription from images.");
+    return []; // return empty array
+  }
 }
 
 /** assign a new UID to any image(s) with duplicate UID
@@ -1371,11 +1378,9 @@ async function adjustLineWidth(): Promise<void>  {
     Word.run(async (context) => {
 
       //taskpaneLog("load properties");
-      context.document.load("pageSetup/pageWidth, pageSetup/leftMargin, pageSetup/rightMargin");
-      await context.sync();
-
-      //taskpaneLog("get pageSetup handle");
       const pageSetup = context.document.pageSetup;
+      pageSetup.load("pageWidth, leftMargin, rightMargin");
+      await context.sync();
       
       // calculate line width in mm: pageSetup is in points (72 points per inch)
       //taskpaneLog("calculate line width");
