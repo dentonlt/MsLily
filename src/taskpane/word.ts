@@ -601,28 +601,30 @@ async function pushEditorsToXML(uid : string) : Promise<void> {
 */
 async function getAltTextDescriptionList() : Promise<string[]> {
 
-  if (Office.context.requirements.isSetSupported("WordApi", "1.2")) {
-   // Code that uses API members from the WordApi 1.2 requirement set.
+  if (Office.context.requirements.isSetSupported("WordDesktopApi", "1.2")) {
 
     return Word.run(async (context) => {
       const bodyImages = context.document.body.inlinePictures;
       const headerImages = context.document.sections.getFirst().getHeader(Word.HeaderFooterType.primary).inlinePictures;
       const footerImages = context.document.sections.getFirst().getFooter(Word.HeaderFooterType.primary).inlinePictures;
-      const bodyShapes = context.document.body.shapes;
-      const headerShapes = context.document.sections.getFirst().getHeader(Word.HeaderFooterType.primary).shapes;
-      const footerShapes = context.document.sections.getFirst().getFooter(Word.HeaderFooterType.primary).shapes;
-
       bodyImages.load("items/altTextDescription");
       headerImages.load("items/altTextDescription");
       footerImages.load("items/altTextDescription");
+
+      // body.shapes requires WordDesktopApi 1.2
+      const bodyShapes = context.document.body.shapes;
+      const headerShapes = context.document.sections.getFirst().getHeader(Word.HeaderFooterType.primary).shapes;
+      const footerShapes = context.document.sections.getFirst().getFooter(Word.HeaderFooterType.primary).shapes;
       bodyShapes.load("items/altTextDescription");
       headerShapes.load("items/altTextDescription");
       footerShapes.load("items/altTextDescription");
+
       await context.sync();
 
       const bodyImagesArray = bodyImages.items.map((p) => {return p.altTextDescription;});
       const headerImagesArray = headerImages.items.map((p) => {return p.altTextDescription;});
       const footerImagesArray = footerImages.items.map((p) => {return p.altTextDescription;});
+
       const bodyShapesArray = bodyShapes.items.map((p) => {return p.altTextDescription;});
       const footerShapesArray = footerShapes.items.map((p) => {return p.altTextDescription;});
       const headerShapesArray = headerShapes.items.map((p) => {return p.altTextDescription;});
@@ -648,7 +650,7 @@ async function fixDuplicateImageUIDs() : Promise<number> {
   if(listUIDText.length <= 1)
     return 0; //nothing to do
 
-  taskpaneLog("fixDuplicateImageUIDs(): checking " + listUIDText.length + " image UIDs ...");
+  // taskpaneLog("fixDuplicateImageUIDs(): checking " + listUIDText.length + " image UIDs ...");
 
   listUIDText.sort(); // sort in-place
 
@@ -1344,20 +1346,25 @@ async function handlerEventSelectionChange(eventArgs: Office.DocumentSelectionCh
  * This is called by handlerButtonRender() to update the code just befor render.
 */
 async function adjustRenderSize() : Promise<void>  {
-  const origAdvText = textareaAdvanced!.getValue();
-  const matches = origAdvText.match("set-global-staff-size\\s*\\d+");
-  if(matches) {
-    const replacementText = "set-global-staff-size " + selectSize!.value;
-    const newText = 
-      origAdvText.replace(/set-global-staff-size\s*\d+/, replacementText);
-    setTextAreaContent(textareaAdvanced!, newText);
-  } else {
-    // need to insert a set-global-staff-size ...
-    // insert it just before \score
-    const replacementText = "#(set-global-staff-size " + selectSize!.value + ")\n\n\\score";
-    const newText = origAdvText.replace(/\\score/, replacementText);
-    setTextAreaContent(textareaAdvanced!, newText);
-  }
+
+  try {
+    const origAdvText = textareaAdvanced!.getValue();
+    const matches = origAdvText.match("set-global-staff-size\\s*\\d+");
+    if(matches) {
+      const replacementText = "set-global-staff-size " + selectSize!.value;
+      const newText = 
+        origAdvText.replace(/set-global-staff-size\s*\d+/, replacementText);
+      setTextAreaContent(textareaAdvanced!, newText);
+    } else {
+      // need to insert a set-global-staff-size ...
+      // insert it just before \score
+      const replacementText = "#(set-global-staff-size " + selectSize!.value + ")\n\n\\score";
+      const newText = origAdvText.replace(/\\score/, replacementText);
+      setTextAreaContent(textareaAdvanced!, newText);
+    }
+  }catch (error) {
+      taskpaneLog("adjustRenderSize() caught error: " + error);
+  } 
 }
 
 /**
@@ -1370,34 +1377,43 @@ async function adjustRenderSize() : Promise<void>  {
 async function adjustLineWidth(): Promise<void>  {
   // taskpaneLog("adjustLineWidth() begins");
 
-  const origAdvText = textareaAdvanced!.getValue();
-  const matches = origAdvText.match(new RegExp("^"+msl_PlaceholderDynamicLineWidth, "m"));
+  if (Office.context.requirements.isSetSupported("WordApi", "1.3")) {
 
-  if(matches) {
-    // get actual line width ...
-    Word.run(async (context) => {
+    try {
+      const origAdvText = textareaAdvanced!.getValue();
+      const matches = origAdvText.match(new RegExp("^"+msl_PlaceholderDynamicLineWidth, "m"));
 
-      //taskpaneLog("load properties");
-      const pageSetup = context.document.pageSetup;
-      pageSetup.load("pageWidth, leftMargin, rightMargin");
-      await context.sync();
-      
-      // calculate line width in mm: pageSetup is in points (72 points per inch)
-      //taskpaneLog("calculate line width");
-      const lineWidthMillimeters = Math.round((pageSetup.pageWidth - pageSetup.leftMargin - pageSetup.rightMargin)/72 * 25.4);
-      
-      taskpaneLog("Linewidth: " + lineWidthMillimeters + "mm");
+      if(matches) {
+        // get actual line width ...
+        Word.run(async (context) => {
 
-      // when enabled, line becomes:
-      // line-width 100\mm %%msl_PlaceholderDynamicLineWidth
-      // this facilitates disabling easily
-      const newAdvText = origAdvText.replace(msl_PlaceholderDynamicLineWidth, "line-width = " + lineWidthMillimeters + "\\mm " + msl_PlaceholderDynamicLineWidth);
-      setTextAreaContent(textareaAdvanced!, newAdvText);
-      //taskpaneLog("adjusted lineWidth");
+          //taskpaneLog("load properties");
+          const pageSetup = context.document.pageSetup;
+          pageSetup.load("pageWidth, leftMargin, rightMargin");
+          await context.sync();
+          
+          // calculate line width in mm: pageSetup is in points (72 points per inch)
+          //taskpaneLog("calculate line width");
+          const lineWidthMillimeters = Math.round((pageSetup.pageWidth - pageSetup.leftMargin - pageSetup.rightMargin)/72 * 25.4);
+          
+          taskpaneLog("Linewidth: " + lineWidthMillimeters + "mm");
 
-    });
+          // when enabled, line becomes:
+          // line-width 100\mm %%msl_PlaceholderDynamicLineWidth
+          // this facilitates disabling easily
+          const newAdvText = origAdvText.replace(msl_PlaceholderDynamicLineWidth, "line-width = " + lineWidthMillimeters + "\\mm " + msl_PlaceholderDynamicLineWidth);
+          setTextAreaContent(textareaAdvanced!, newAdvText);
+          //taskpaneLog("adjusted lineWidth");
+
+        });
+      } else {
+        taskpaneLog("adjustLineWidth(): no adjustment; missing " + msl_PlaceholderDynamicLineWidth);
+      }
+    } catch (error) {
+      taskpaneLog("adjustLineWidth() caught error: " + error);
+    }
   } else {
-    taskpaneLog("adjustLineWidth(): no adjustment; missing " + msl_PlaceholderDynamicLineWidth);
+    taskpaneLog("adjustLineWidth(): WordApi 1.3 not supported. Cannot read page width.");
   }
 
 }
