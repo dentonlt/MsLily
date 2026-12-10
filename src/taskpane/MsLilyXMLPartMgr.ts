@@ -273,4 +273,45 @@ export default class MsLilyXMLPartManager {
     });
   } // end deleteAll()
 
-}; // end class XMLPartManager
+  /** find all images with altTextDescription = id */
+  public async countDuplicates(id : string) : Promise<number> {
+    this.taskpaneLog("\nMsLilyXMLPartManager::countDuplicates() starts");
+    return await Word.run(async (context) => {
+
+      try {
+
+      // get document body XML
+      const body = context.document.body.getOoxml();
+      this.taskpaneLog("\nMsLilyXMLPartManager::countDuplicates() await context.sync() ...");
+      await context.sync();
+      
+      // parse XML
+      this.taskpaneLog("\nMsLilyXMLPartManager::countDuplicates() parsing doc body XML");
+      const p = new DOMParser();
+      const d = p.parseFromString(body.value, "application/xml");
+      if(!d) {
+        this.taskpaneLog("MsLilyXMLPartManager::countDuplicates(): DOMParser.parseFromString() returned null. Cannot parse XML.");
+        return -1;
+      }
+
+      // count images (1) w/ matching id and (2) skip those in the mc:Fallback area (they're a duplicate of mc:Choice)
+      const WP_NS = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
+      const MC_NS = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+      const NSResolver: XPathNSResolver = (prefix) => prefix === "wp" ? WP_NS : prefix === "mc" ? MC_NS : null;
+      const XPathString = `count(//wp:docPr[@descr='${id}' and not(ancestor::mc:Fallback)])`; // careful/warning: XPATH does not escape characters ...
+      const count = d.evaluate(XPathString, d, NSResolver, XPathResult.NUMBER_TYPE, null).numberValue;
+
+      this.taskpaneLog("found " + count + " images have " + id);
+
+
+      this.taskpaneLog("MsLilyXMLPartManager::countDuplicates() ends");
+      return count;
+      } catch (error) {
+        this.taskpaneLog("MsLilyXMLPartManager::countDuplicates() caught error: " + error);
+        return -1;
+      }
+
+    });
+  } // end countDuplicates()
+
+}; // end class MsLilyXMLPartManager
