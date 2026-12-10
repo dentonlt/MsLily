@@ -236,7 +236,7 @@ function getPNGDimensions(binaryData : string) : boolean {
         return true;
 
       } else {
-        taskpaneLog("getPNGDimensions: IHDR chunk incorrect. False.");
+        taskpaneLog("getPNGDimensions(): IHDR chunk incorrect. False.");
       }
     } else {
       taskpaneLog("getPNGDimensions(): header signature incorrect. False.");
@@ -275,8 +275,14 @@ async function getHTMLElementHandles(): Promise<void> {
   buttonInsert = document.getElementById("button-insert") as HTMLButtonElement;
     buttonInsert!.onclick = handlerButtonInsert;
 
+  
   buttonReplace = document.getElementById("button-replace") as HTMLButtonElement;
-  buttonReplace!.onclick = handlerButtonReplace;
+  if(Office.context.requirements.isSetSupported("WordApiDesktop", "1.2")) {
+    buttonReplace!.onclick = handlerButtonReplace;
+  } else {
+    taskpaneLog("Image replace on Word Desktop; not yet on Word for Web.");
+    buttonReplace.hidden = true;
+  }
 
   document.getElementById("button-reset")!.onclick = handlerButtonReset;
   document.getElementById("tab-simple")!.onclick = handlerTabs;  
@@ -292,6 +298,7 @@ async function getHTMLElementHandles(): Promise<void> {
   };
 
   document.getElementById("button-fixDuplicateUIDs")!.onclick = handlerFindDuplicateUIDs;
+  document.getElementById("button-countDuplicates")!.onclick = handlerCountDuplicates;
   
   // set up lilypond code editors :)
   textareaSimple = new MsLilyTextArea(document.getElementById("textarea-simple") as HTMLTextAreaElement, taskpaneLogElement);
@@ -320,6 +327,11 @@ async function getHTMLElementHandles(): Promise<void> {
     checkBoxTransparent.onclick = handlerButtonRender;
   checkBoxPageAttach = document.getElementById("checkbox-pageAttach") as HTMLInputElement;
     checkBoxPageAttach.checked = false;
+  if(Office.context.requirements.isSetSupported("WordApiDesktop", "1.2") == false) {
+    checkBoxPageAttach.disabled = true;
+    taskpaneLog("page-attach on Word Desktop; not yet on Word for Web.");
+    // TODO: support page-attach by editing OOXML ...
+  }
 
   imgPreviewElement = document.getElementById("img-preview") as HTMLImageElement;
   imgPreviewElement.onload = () => {
@@ -348,7 +360,9 @@ async function getHTMLElementHandles(): Promise<void> {
         /*if (result.status === Office.AsyncResultStatus.Succeeded) {
             taskpaneLog("Successfully registered selection event listener.");
         } else {*/
-            taskpaneLog("Error registering selection event listener: " + result.error.message);
+      if(result.error?.message) {
+        taskpaneLog("Error registering selection event listener: " + result.error?.message);
+      }
         //}
     });
   
@@ -585,7 +599,7 @@ function isMsLilyUID(uid : string | null) : boolean {
 async function pushEditorsToXML(uid : string) : Promise<void> {
   // store editor panel code in customXMLPart:
   taskpaneLog("Pushing editor code to " + uid);
-  Word.run(async (context) => {
+  await Word.run(async (context) => {
   await msl_XMLPartMgr!.add(<MsLilyXMLPartNode>{
     id : uid,
     codeSimple : textareaSimple!.getValue(),
@@ -635,6 +649,49 @@ async function getAltTextDescriptionList() : Promise<string[]> {
     taskpaneLog("getAltTextDescriptionList(): WordApi 1.2 not supported. Cannot read AltTextDescription from images.");
     return []; // return empty array
   }
+}
+
+/** count total number of images that have altTextDescription matching UID */
+async function countDuplicateImages(UID : string) : Promise<number> {
+
+  // easier on Desktop: parouse Shapes collection ...
+  if (Office.context.requirements.isSetSupported("WordDesktopApi", "1.2")) {
+    return Word.run(async (context) => {
+
+      const bodyShapes = context.document.body.shapes;
+      const headerShapes = context.document.sections.getFirst().getHeader(Word.HeaderFooterType.primary).shapes;
+      const footerShapes = context.document.sections.getFirst().getFooter(Word.HeaderFooterType.primary).shapes;
+      bodyShapes.load("items/altTextDescription");
+      headerShapes.load("items/altTextDescription");
+      footerShapes.load("items/altTextDescription");
+
+      await context.sync();
+
+      const bodyShapesArray = bodyShapes.items.map((p) => {return p.altTextDescription;});
+      const footerShapesArray = footerShapes.items.map((p) => {return p.altTextDescription;});
+      const headerShapesArray = headerShapes.items.map((p) => {return p.altTextDescription;});
+      const collated = bodyShapesArray.concat(headerShapesArray, footerShapesArray);
+
+      const count = collated.filter((altText) => altText === UID).length;
+
+      return count;
+    });
+  } else {
+    // don't have WordDesktopApi 1.2. Search OOXML.
+
+    return Word.run(async (context) => {
+
+      const ooxml = context.document.body.getOoxml();      
+
+      taskpaneLog("countDuplicateImages(): found from OOXML: \n" + ooxml);
+
+      return -1;
+    });
+    
+    return 99;
+  }
+
+  return 0;
 }
 
 /** assign a new UID to any image(s) with duplicate UID
@@ -874,33 +931,45 @@ async function handlerButtonRender() : Promise<void> {
  * @returns - true on succes; false if Word.InsertInlinePictureFromBase64() fails (no image inserted)
  */
 async function insertImageAsInlinePicture(insertionPoint : Word.Range, uid : string) : Promise<boolean> {
-      
-      let img = insertionPoint.insertInlinePictureFromBase64(
-        <string>renderBuffer.img,
-        Word.InsertLocation.end
-      );
+  
+  taskpaneLog("insertImageAsInlinePicture() starts");
 
-      if(!img) {
-        taskpaneLog("insertImageAsInlinePicture(): insertInlinePictureFromBase64() failed. Not inserting.");
-        return false;
-      }
+  const context = insertionPoint.context;
 
-      // adjust our newly-inserted image
-      img.select(Word.SelectionMode.select);
-      img.lockAspectRatio = true;
-      img.load("height");
-      await insertionPoint.context.sync(); // await img.load()
+  let img : Word.InlinePicture;
+  try {
+    img = insertionPoint.insertInlinePictureFromBase64(
+      <string>renderBuffer.img,
+      Word.InsertLocation.end
+    );
+    img.lockAspectRatio = true;
+    img.altTextDescription = uid;
+    img.load("height"); // needed later ... may not use, but cheap now and less-cheap later
+    await context.sync(); // await img.load()
+    img.select(Word.SelectionMode.select); // sets image as selected, removes highlight (just pic w/ handles)
+  } catch (error) {
+    taskpaneLog("insertImageAsInlinePicture() failed - caught error during sync (1): " + error);
+    return false;
+  }
 
-      // drop image a bit to vertical align w/ text
-      const drop = img.height * 3 / 10; // rough estimate, generally fine
-      img.getRange().font.position = -drop;
+  // this section only works on Desktop
+  // TODO: set else {adjust vertical kerning by editing OOXML}
+  if(Office.context.requirements.isSetSupported("WordApiDesktop", "1.3")) {
+    try {
+      const drop = img.height * 3 / 10; // vertical align w/ text; rough estimate, generally fine
+      img.getRange().font.position = -drop; // not available on Word for Web :'(
+      await context.sync(); // await img.load()
+    } catch (error) {
+      taskpaneLog("insertImageAsInlinePicture() failed - caught error during sync (2): " + error);
+      return false;
+    }
+  } else {
+    taskpaneLog("insertImageAsInlinePicture() - WordApiDesktop 1.3 not supported. Cannot adjust vertical kerning. (TODO)");
+  }
 
-      // push in image tag
-      img.altTextDescription = uid;
+  taskpaneLog("insertImageAsInlinePicture() ends - success.");
+  return true;
 
-      await insertionPoint.context.sync(); // await to sync
-
-      return true;
 }
 
 /** support function for handlerButtonInsert(). Inserts renderBuffer.img as Shape, sets kerning and alt text.
@@ -934,15 +1003,15 @@ async function insertImageAsShape(insertionPoint : Word.Range, uid : string) : P
       await img.context.sync(); // await img.load()
 
       if(img) {
-        taskpaneLog("insertImageAsShape(): step 1");
+        // taskpaneLog("insertImageAsShape(): step 1");
         img.select(true);
         img.altTextDescription = uid;
       
-        taskpaneLog("insertImageAsShape(): step 2");
+        // taskpaneLog("insertImageAsShape(): step 2");
 
         if(!renderBuffer.shapeOptions.isNullObject) {
 
-          taskpaneLog("insertImageAsShape(): using render buffer: " + JSON.stringify(renderBuffer));
+          // taskpaneLog("insertImageAsShape(): using render buffer: " + JSON.stringify(renderBuffer));
 
           img.allowOverlap = !!renderBuffer.shapeOptions.allowOverlap;
           img.rotation = Number(renderBuffer.shapeOptions.rotation)||0;
@@ -959,6 +1028,8 @@ async function insertImageAsShape(insertionPoint : Word.Range, uid : string) : P
         }
 
         await img.context.sync(); // sync all these img property changes ...
+
+        taskpaneLog("insertImageAsShape(): done");
 
         return true;
 
@@ -1017,96 +1088,134 @@ async function handlerButtonInsert(): Promise<void> {
       success = await insertImageAsInlinePicture(insertionPoint, uid);
     }
 
-    if(success)
-      pushEditorsToXML(uid);
+    if(success) {
+      await pushEditorsToXML(uid);
+      buttonInsert!.disabled = false;
+      buttonReplace!.disabled = false; // we've just inserted a new image ... need to allow replacement
+    }
     // on error, the insertImageAs*() functions display an error message. No need to double up.
     
     taskpaneLog("handlerButtonInsert() ends");
 
   }); // end Word.run()
   
-  buttonInsert!.disabled = false;
 
 } // end handlerButtonInsert()
 
 /**
  * Deletes image at current selection, then calls handlerButtonInsert()
+ * 
+ * @description this function does not work on Web; requires Word Desktop API.
  */
 async function handlerButtonReplace(): Promise<void> {
 
-  taskpaneLog("handlerButtonReplace() runs.");
-
-  buttonReplace!.disabled = true;
-
   Word.run(async (context) => {
 
-    // first, find/delete currently selected MsLily image ...
-    const sel = context.document.getSelection();
-    const pics : Word.InlinePictureCollection = sel.inlinePictures;
-    const shapes : Word.ShapeCollection = sel.shapes;
-    pics.load("items/altTextDescription");
-    shapes.load("items/altTextDescription");
-    await context.sync();
+    taskpaneLog("handlerButtonReplace() runs.");
+    buttonReplace!.disabled = true;
 
-    const countPics = pics.items.length;
-    const countShapes = shapes.items.length;
-    var sumPics = countPics + countShapes;
+    var sel : Word.Range,
+      pics : Word.InlinePictureCollection,
+      shapes : Word.ShapeCollection,
+      sumPics : number,
+      duplicatesCount : number,
+      imgUID : string;
+
+    // first, find/delete currently selected MsLily image ...
+    try {
+      taskpaneLog("handlerButtonReplace() getting doc selection");
+      sel = context.document.getSelection();
+      pics = sel.inlinePictures;
+      pics.load("items/altTextDescription");
+      shapes = sel.shapes; // requires WordApiDesktop 1.2
+      shapes.load("items/altTextDescription");
+      
+      await context.sync();
+
+      taskpaneLog("handlerButtonReplace() counting images");
+      const countPics = pics.items.length ?? 0;
+      const countShapes = shapes.items.length ?? 0;
+      sumPics = countPics + countShapes;
+
+      taskpaneLog("handlerButtonReplace() getting image UID");
+      imgUID = pics.items[0]?.altTextDescription ?? shapes.items[0]?.altTextDescription ?? "";
+    } catch (err) {
+      taskpaneLog("handlerButtonReplace() failed; caught error while seeking selected image: " + err);
+      return;
+    }
+
     
     // 20261030: weird quirk. An image may be stored once but appear in both collections.
-    // if it appears in both collections ... it's an InlinePic and we can use the default
+    // if it appears in both collections ... it's actually an InlinePic and we can use the default
     // handleButtonInsert() without changes. If the image is only in ShapesCollection,
     // we need to copy out its properties, tick 'page-attach', and apply/restore the old
     // properties to the new image after it is inserted.
     if((sumPics == 2)&&(pics.items[0].altTextDescription == shapes.items[0].altTextDescription)) {
-      taskpaneLog("image appears in both InlinePics and Shapes collections.");
-      taskpaneLog("pic.image type = " + (typeof pics.items[0]));
-      taskpaneLog("shape.image type = " + (typeof shapes.items[0]));
       sumPics = 1;
     }
+
+    taskpaneLog("handlerButtonReplace() counting duplicates.");
+    duplicatesCount = await msl_XMLPartMgr!.countDuplicates(imgUID);
 
     if(sumPics == 1) {
 
       if(pics.items.length == 1) { //user selected an InlinePicture
         
         taskpaneLog("handlerButtonReplace(): replacing InlinePicture");
-        checkBoxPageAttach!.checked = false; // set panel to inline for next insert
-        msl_XMLPartMgr!.deleteByID(pics.items[0].altTextDescription); // delete old code from XMLPart
-        pics.items[0].delete(); // remove old image from document
-        handlerButtonInsert(); // insert new image
+        
+        //if image is unique, remove code from doc XML.
+        try {
+          if(duplicatesCount == 0)
+            await msl_XMLPartMgr!.deleteByID(imgUID); // delete old code from XMLPart
+          pics.items[0].delete(); // remove old image from document
+          checkBoxPageAttach!.checked = false; // set panel to inline (same as selected image) for insert
+          await handlerButtonInsert(); // insert new image
+        } catch (err) {
+          taskpaneLog("handlerButtonReplace(): failed while replacing InlinePicture, caught error: " + err);
+          return;
+        }
 
       } else { // user selected a floating Shape
 
         taskpaneLog("handlerButtonReplace(): replacing floating Shape");
-        checkBoxPageAttach!.checked = true; // set pnael to floating for next insert
-        await msl_XMLPartMgr!.deleteByID(shapes.items[0].altTextDescription); // delete old code from XMLPart
+        checkBoxPageAttach!.checked = true; // set panel to floating for next insert
 
-        // store old shape properties in renderBuffer.shapeOptions for use by handlerButtonInsert()
-        const sh = shapes.items[0]; // we checked/used this array member above
-        sh.load("allowOverlap, rotation, textWrap/type, textWrap/side, top, left");
-        await context.sync(); 
-        renderBuffer.shapeOptions.top = sh.top;
-        renderBuffer.shapeOptions.left = sh.left;
-        renderBuffer.shapeOptions.allowOverlap = sh.allowOverlap;
-        renderBuffer.shapeOptions.rotation = sh.rotation;
-        renderBuffer.shapeOptions.textWrapType = sh.textWrap.type;
-        renderBuffer.shapeOptions.textWrapSide = sh.textWrap.side;
-        renderBuffer.shapeOptions.isNullObject = false;
+        try {
+          if(duplicatesCount == 0)
+          await msl_XMLPartMgr!.deleteByID(shapes.items[0].altTextDescription); // delete old code from XMLPart
 
-        shapes.items[0].delete(); // delete old image from document
+          // store old shape properties in renderBuffer.shapeOptions for use by handlerButtonInsert()
+          const sh = shapes.items[0]; // we checked/used this array member above
+          sh.load("allowOverlap, rotation, textWrap/type, textWrap/side, top, left");
+          await context.sync(); 
+          renderBuffer.shapeOptions.top = sh.top;
+          renderBuffer.shapeOptions.left = sh.left;
+          renderBuffer.shapeOptions.allowOverlap = sh.allowOverlap;
+          renderBuffer.shapeOptions.rotation = sh.rotation;
+          renderBuffer.shapeOptions.textWrapType = sh.textWrap.type;
+          renderBuffer.shapeOptions.textWrapSide = sh.textWrap.side;
+          renderBuffer.shapeOptions.isNullObject = false;
 
-        await context.sync();
+          shapes.items[0].delete(); // delete old image from document
 
-        await handlerButtonInsert(); // insert new image; this will copy settings from renderBuffer.shapeOptions to the new Shape.
+          await context.sync();
+
+          await handlerButtonInsert(); // insert new image; this will copy settings from renderBuffer.shapeOptions to the new Shape.
+        } catch(err) {
+          taskpaneLog("handlerButtonReplace() failed while replacing Shape. Caught error: " + err);
+          return;
+        }
 
       }
-    } else {
-      taskpaneLog("Image count in selection is " + (countPics+countShapes) + "; expected one. Cannot replace.");
-      taskpaneLog("  Shape altText: " + shapes.items[0].altTextDescription);
-      taskpaneLog("  Pic altText: " + pics.items[0].altTextDescription);
+    } else { // too many images selected
+      taskpaneLog("Cannot replace multiple images at once. Selection is " + sumPics + " images.");
     }
+
+    buttonReplace!.disabled = false; // at end of replacement, the image is still selected :)
+
+    taskpaneLog("handlerButtonReplace() ends");
+
   });
-  taskpaneLog("handlerButtonReplace() ends");
-  buttonReplace!.disabled = true;
 }
 
 /**
@@ -1154,6 +1263,23 @@ async function handlerFindDuplicateUIDs(): Promise<void> {
   const end = performance.now();
   const dur = (end -start)/1000;
   taskpaneLog("TIMER: checking for duplicates took " + dur.toPrecision(3) + " sec");
+}
+
+async function handlerCountDuplicates(this: GlobalEventHandlers, ev: PointerEvent) {
+
+  const start : number = performance.now();
+  await Word.run(async (context) => {
+    const imgUID = await getSelectedImageUID(context);
+    if(imgUID) {
+      await msl_XMLPartMgr!.countDuplicates(imgUID);
+    } else {
+      taskpaneLog("handlerCountDuplicates(): no MsLily image selected. Cannot count duplicates.");
+    }
+  });
+
+  const dur = (performance.now() - start);
+  taskpaneLog("TIMER: counting duplicates took " + dur.toPrecision(3) + " msec");
+
 }
 
 // MARK: EVENT CBs
@@ -1241,18 +1367,19 @@ async function requestData(imgUID : string, timeout : number = 500) : Promise<bo
 
 /** if user selected MsLily image, return UID; else return null. If newUID is provided, assign that to selected image and return UID.  */
 async function getSelectedImageUID(context : Word.RequestContext, newUID : string = "") : Promise<string|null> {
+  
+  taskpaneLog("getSelectedImageUID() starts");
   const sel = context.document.getSelection();
-  const pics : Word.InlinePictureCollection = sel.inlinePictures;
-  const shapes : Word.ShapeCollection = sel.shapes;
-  pics.load("items/altTextDescription");
-  shapes.load("items/altTextDescription");
-  await context.sync();
-
-  const countShapes = shapes.items.length;
-
+  var countShapes : number = 0;
   var imgUID : string = "";
-    if(countShapes == 1) {
 
+  // desktop solution:
+  if(Office.context.requirements.isSetSupported("WordApiDesktop", "1.2")) {
+    const shapes = sel.shapes;
+    shapes.load("items/altTextDescription");
+    await context.sync();
+    countShapes = shapes.items.length;
+    if(countShapes == 1) {
       if(newUID)
       {
         shapes.items[0].altTextDescription = newUID;
@@ -1260,11 +1387,30 @@ async function getSelectedImageUID(context : Word.RequestContext, newUID : strin
       }
 
       imgUID = shapes.items[0].altTextDescription;
-      // taskpaneLog("get alt text found " + uid);
+      taskpaneLog("getSelectedImageUID(): altTextDescription = " + imgUID);
 
-      if(isMsLilyUID(imgUID))
-        return imgUID; // not a valid MsLily image. Ignore it.
     }
+  } else { // word online solution. This is not adequate - it misses floating shapes :( Need to search OOXML instead.
+    const pics : Word.InlinePictureCollection = sel.inlinePictures;
+    pics.load("items/altTextDescription");
+    await context.sync();
+    countShapes = pics.items.length;
+    if(countShapes == 1) {
+      if(newUID)
+      {
+        pics.items[0].altTextDescription = newUID;
+        await context.sync();
+      }
+
+      imgUID = pics.items[0].altTextDescription;
+      taskpaneLog("getSelectedImageUID(): altTextDescription = " + imgUID);
+    }
+  }
+
+  taskpaneLog("getSelectedImageUID() ends");
+
+  if(isMsLilyUID(imgUID))
+    return imgUID; // not a valid MsLily image. Ignore it.
 
   // nothing useful found.
   return null;
@@ -1275,63 +1421,66 @@ async function getSelectedImageUID(context : Word.RequestContext, newUID : strin
  * @todo need to check Shape Collection
 */
 async function handlerEventSelectionChange(eventArgs: Office.DocumentSelectionChangedEventArgs) : Promise<void> {
-  //taskpaneLog("handlerEventSelectionChange() starts");
-  //console.log("handlerEventSelectionChange() starts");
+  
+  taskpaneLog("handlerEventSelectionChange() starts");
 
-  Word.run(async (context) => {
-    // taskpaneLog('Event raised: ' + eventArgs.type);
-    
+  let success : boolean | undefined = await Word.run(async (context) => {
+
     // get MsLily image UID (if that's what is selected ...)
     const imgUID = await getSelectedImageUID(context);
     if(imgUID) {
 
-      // find code matching this image
-
       //option 1: we have the code already, stored in doc XML:
       const node = await msl_XMLPartMgr!.getByID(imgUID);
       if(!node.isNullObject) {
-        // taskpaneLog("handlerEventSelectionChange() found MsLily image.");
+        taskpaneLog("handlerEventSelectionChange() found MsLily image metadata.");
 
-        buttonReplace!.disabled = false;
         setTextAreaContent(textareaSimple!, node.codeSimple ?? "");
         setTextAreaContent(textareaAdvanced!, node.codeAdvanced ?? "");
-        msLilyImageSelected = true;
-        return;
+        return true;
 
       } else {
         // option 2: don't have the code; could be pasted image - query other open panes/docs for code
 
         const siblingPanelCount = await msl_BroadcastMgr!.ping(500); // ping: update panels count (non-blocking)
         if(siblingPanelCount > 0) {
-          taskpaneLog("handlerEventSelectionChange(): Querying sibling panes.");
+          taskpaneLog("handlerEventSelectionChange(): Querying sibling panes for metadata.");
           
           // broadcast request. Response handler will take care of loose ends.
           const found = await requestData(imgUID!);
-          if(found) {
-            buttonReplace!.disabled = false;
-            msLilyImageSelected = true;
-            return;
-          }
-          taskpaneLog("  timeout: matching code not found. Displaying error message.");
+          if(found)
+            return true;
 
+          taskpaneLog("  timeout: matching code not found. Displaying error message.");
           const dialogURL = new URL("commands.html", window.location.href).toString();
-          Office.context.ui.displayDialogAsync(dialogURL, { height: 20, width: 10, displayInIframe: true });
-        
-          return;
+          if (Office.context.requirements.isSetSupported("DialogApi")) {
+            Office.context.ui.displayDialogAsync(dialogURL, { height: 20, width: 10, displayInIframe: true });
+          } else {
+            taskpaneLog("handlerEventSelectionChange(): cannot display dialog; DialogApi not supported.");
+            return false;
+          }
 
         } else {
-          throw new Error("handlerEventSelectionChange(): image found, code missing, no other panes found.")
+          taskpaneLog("handlerEventSelectionChange(): image found, code missing, no other panes found.");
+          return false;
         }
       }
     }
     
   }).catch(function (error) {
         console.error("Error in handlerEventSelectionChange: " + error.message);
+        return false;
   }); // end Word.run()
 
-  // either != 1 image selected, or not a MsLily image, or an error arose. Disable 'replace' button.
-  buttonReplace!.disabled = true;
-  msLilyImageSelected = false;
+  if(success) {
+    taskpaneLog("handlerEventSelectionChange() ends [success = true]");
+    buttonReplace!.disabled = false;
+    msLilyImageSelected = true;
+  } else {
+    taskpaneLog("handlerEventSelectionChange() ends [success = false]");
+    buttonReplace!.disabled = true;
+    msLilyImageSelected = false;
+  }
 }
 
 // MARK: CODE MGMT
@@ -1453,7 +1602,7 @@ Office.onReady(async (info) => {
     console.error("taskpaneLogElement not found. Console logging only.");
   }
 
-  taskpaneLog("MsLily startup begins.");
+  taskpaneLog("MsLily startup begins.\n");
 
   // XML Part access
   msl_XMLPartMgr = new MsLilyXMLPartManager(msl_XMLURI, msl_nsmap, taskpaneLogElement);
@@ -1479,8 +1628,7 @@ Office.onReady(async (info) => {
 
   // do things for "running in a browser ..."
   if (info.host != Office.HostType.Word) {
-    console.log("Running in browser ...");
-    taskpaneLog("Running in browser. 'Insert' button disabled.");
+    taskpaneLog("Running in bare browser. 'Insert' button disabled.", {tee : true});
     document.getElementById("button-insert")!.style.display = "none";
   }
   
@@ -1493,9 +1641,9 @@ Office.onReady(async (info) => {
 
   // if this is the development build ... do dev things
   if (process.env.NODE_ENV === "development") {
-    taskpaneLog(navigator.userAgent);
+    taskpaneLog("\n" + navigator.userAgent);
   
-    taskpaneLog("apiToken = " + apiToken);
+    // taskpaneLog("apiToken = " + apiToken);
 
     var e = document.getElementById("button-deleteAllXML");
       e!.onclick = handlerButtonDeleteAllXML;
@@ -1506,7 +1654,9 @@ Office.onReady(async (info) => {
       e!.style.visibility = "visible";
   }
 
-  taskpaneLog("MsLily startup ends!\n");
+  taskpaneLog("\nMsLily startup ends!\n");
 
 });
+
+
 
