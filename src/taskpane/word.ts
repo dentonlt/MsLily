@@ -180,77 +180,12 @@ var msl_BroadcastMgr : MsLilyBroadcastManager | null = null; // initialised in O
 // BroadcastChannel Management
 const msl_panelID = crypto.randomUUID();
 
+// flag for turning on/off auto-rendering
+var msl_AutoRender = false;
+
 // MARK: SUPPORT, UI
 ///////////
 
-/** Kudos to GeeksForGeeks. Adapted from:
- * https://www.geeksforgeeks.org/javascript/how-to-wait-n-seconds-in-javascript/
-*/
-async function sleep(ms : number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-/** tests whether binaryData matches PNG format. Returns true/false.
-   * */
-function getPNGDimensions(binaryData : string) : boolean {
-  
-  // convert binaryData from base64 string to Uint8Array
-  const bin = atob(binaryData);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) {
-    bytes[i] = bin.charCodeAt(i);
-  }
-
-  if(bytes.length >= 29) {
-
-    // set up DataView on incoming binaryData ...
-    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-
-    // check for 8-byte PNG signature (https://www.w3.org/TR/png-3/#5PNG-file-signature)
-    if (dv.getUint32(0) == 0x89504E47 && dv.getUint32(4) == 0x0D0A1A0A) {
-      
-      // Look for opening IHDR Chunk 0x49484452 (https://www.w3.org/TR/png-3/#11IHDR)
-      if (dv.getUint32(12) == 0x49484452) {
-        
-        // read IHDR chunk data ... 
-        renderBuffer.shapeOptions.widthPixels = dv.getUint32(16);            // Bytes 16-19
-        renderBuffer.shapeOptions.heightPixels = dv.getUint32(20);           // Bytes 20-23
-
-        // convert to points
-        renderBuffer.shapeOptions.widthPoints = Math.round((renderBuffer.shapeOptions.widthPixels / renderResolution)*72);
-        renderBuffer.shapeOptions.heightPoints = Math.round((renderBuffer.shapeOptions.heightPixels / renderResolution)*72);
-
-        // we don't use these
-        /*bitDepth: dv.getUint8(24),           // Byte 24
-        colorType: dv.getUint8(25),          // Byte 25
-        compressionMethod: dv.getUint8(26),  // Byte 26
-        filterMethod: dv.getUint8(27),       // Byte 27
-        interlaceMethod: dv.getUint8(28)     // Byte 28*/
-
-        // we -could- now get the DPI from the pHYs chunk 0x70485973 (https://www.w3.org/TR/png-3/#11pHYs)
-        // ... but let's not. Parsing the header means code to write, check and maintain.
-        // Shortcut: we store the handlerButtonRender() render resolution in renderBuffer.resolution.
-  
-        taskpaneLog("getPNGDimensions(): PNG dimensions read: " + renderBuffer.shapeOptions.widthPixels + " x " + renderBuffer.shapeOptions.heightPixels);
-
-        return true;
-
-      } else {
-        taskpaneLog("getPNGDimensions(): IHDR chunk incorrect. False.");
-      }
-    } else {
-      taskpaneLog("getPNGDimensions(): header signature incorrect. False.");
-    }
-  } else { // binaryData too short for PNG
-    taskpaneLog("getPNGDimensions(): incoming data too short for PNG. False.");
-  }
-  return false;
-}
-
-/** generate new UID using msl_VarNameHead + crypto.randomUUID() */
-function getNewImageTag(): string {
-  return msl_VarNameHead + crypto.randomUUID();
-}
 
 /**
  * called by OnReady(); assigns UI elements to variables, attaches handlers 
@@ -301,10 +236,10 @@ async function getHTMLElementHandles(): Promise<void> {
   document.getElementById("button-countDuplicates")!.onclick = handlerCountDuplicates;
   
   // set up lilypond code editors :)
-  textareaSimple = new MsLilyTextArea(document.getElementById("textarea-simple") as HTMLTextAreaElement, taskpaneLogElement);
+  textareaSimple = new MsLilyTextArea(document.getElementById("textarea-simple") as HTMLTextAreaElement, taskpaneLogElement, cbTriggerRender);
   setTextAreaContent(textareaSimple!, msl_lyDefaultCode);
 
-  textareaAdvanced = new MsLilyTextArea(document.getElementById("textarea-advanced") as HTMLTextAreaElement, taskpaneLogElement);;
+  textareaAdvanced = new MsLilyTextArea(document.getElementById("textarea-advanced") as HTMLTextAreaElement, taskpaneLogElement, cbTriggerRender);
    setTextAreaContent(textareaAdvanced!, msl_lyWrapperSimple);
 
 
@@ -471,22 +406,6 @@ async function getHTMLElementHandles(): Promise<void> {
   });*/
 }
 
-/** if possible, set taskpane width (requires TaskPaneApi 1.1) */
-function setTaskpaneWidth() : void {
-  // Set TaskPane width (knock on wood...)
-  // Check if the host application supports TaskPaneApi 1.1
-  if (Office.context.requirements.isSetSupported('TaskPaneApi', '1.1')) {
-    try {
-      const targetWidth = 480; // Width in pixels
-      Office.extensionLifeCycle.taskpane.setWidth(targetWidth);
-    } catch (error) {
-      console.error('Caught error when setting taskpane width:', error);
-    }
-  } else {
-    console.warn('Cannot set taskpane width - TaskPaneApi 1.1 not supported.');
-  }
-}
-
 /**
  * Log messages to HTML element and (optionally) console.
  *
@@ -509,6 +428,91 @@ function taskpaneLog(msg: string,   { verbosity = 5, tee = false }: { verbosity?
 
   } catch (error) {
     // swallow/ignore ... this fxn may be called during clalbacks, so we can't fail
+  }
+}
+
+/** Kudos to GeeksForGeeks. Adapted from:
+ * https://www.geeksforgeeks.org/javascript/how-to-wait-n-seconds-in-javascript/
+*/
+async function sleep(ms : number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** tests whether binaryData matches PNG format. Returns true/false.
+   * */
+function getPNGDimensions(binaryData : string) : boolean {
+  
+  // convert binaryData from base64 string to Uint8Array
+  const bin = atob(binaryData);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+
+  if(bytes.length >= 29) {
+
+    // set up DataView on incoming binaryData ...
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+
+    // check for 8-byte PNG signature (https://www.w3.org/TR/png-3/#5PNG-file-signature)
+    if (dv.getUint32(0) == 0x89504E47 && dv.getUint32(4) == 0x0D0A1A0A) {
+      
+      // Look for opening IHDR Chunk 0x49484452 (https://www.w3.org/TR/png-3/#11IHDR)
+      if (dv.getUint32(12) == 0x49484452) {
+        
+        // read IHDR chunk data ... 
+        renderBuffer.shapeOptions.widthPixels = dv.getUint32(16);            // Bytes 16-19
+        renderBuffer.shapeOptions.heightPixels = dv.getUint32(20);           // Bytes 20-23
+
+        // convert to points
+        renderBuffer.shapeOptions.widthPoints = Math.round((renderBuffer.shapeOptions.widthPixels / renderResolution)*72);
+        renderBuffer.shapeOptions.heightPoints = Math.round((renderBuffer.shapeOptions.heightPixels / renderResolution)*72);
+
+        // we don't use these
+        /*bitDepth: dv.getUint8(24),           // Byte 24
+        colorType: dv.getUint8(25),          // Byte 25
+        compressionMethod: dv.getUint8(26),  // Byte 26
+        filterMethod: dv.getUint8(27),       // Byte 27
+        interlaceMethod: dv.getUint8(28)     // Byte 28*/
+
+        // we -could- now get the DPI from the pHYs chunk 0x70485973 (https://www.w3.org/TR/png-3/#11pHYs)
+        // ... but let's not. Parsing the header means code to write, check and maintain.
+        // Shortcut: we store the handlerButtonRender() render resolution in renderBuffer.resolution.
+  
+        taskpaneLog("getPNGDimensions(): PNG dimensions read: " + renderBuffer.shapeOptions.widthPixels + " x " + renderBuffer.shapeOptions.heightPixels);
+
+        return true;
+
+      } else {
+        taskpaneLog("getPNGDimensions(): IHDR chunk incorrect. False.");
+      }
+    } else {
+      taskpaneLog("getPNGDimensions(): header signature incorrect. False.");
+    }
+  } else { // binaryData too short for PNG
+    taskpaneLog("getPNGDimensions(): incoming data too short for PNG. False.");
+  }
+  return false;
+}
+
+/** generate new UID using msl_VarNameHead + crypto.randomUUID() */
+function getNewImageTag(): string {
+  return msl_VarNameHead + crypto.randomUUID();
+}
+
+/** if possible, set taskpane width (requires TaskPaneApi 1.1) */
+function setTaskpaneWidth() : void {
+  // Set TaskPane width (knock on wood...)
+  // Check if the host application supports TaskPaneApi 1.1
+  if (Office.context.requirements.isSetSupported('TaskPaneApi', '1.1')) {
+    try {
+      const targetWidth = 480; // Width in pixels
+      Office.extensionLifeCycle.taskpane.setWidth(targetWidth);
+    } catch (error) {
+      console.error('Caught error when setting taskpane width:', error);
+    }
+  } else {
+    console.warn('Cannot set taskpane width - TaskPaneApi 1.1 not supported.');
   }
 }
 
@@ -651,49 +655,6 @@ async function getAltTextDescriptionList() : Promise<string[]> {
     taskpaneLog("getAltTextDescriptionList(): WordApi 1.2 not supported. Cannot read AltTextDescription from images.");
     return []; // return empty array
   }
-}
-
-/** count total number of images that have altTextDescription matching UID */
-async function countDuplicateImages(UID : string) : Promise<number> {
-
-  // easier on Desktop: parouse Shapes collection ...
-  if (Office.context.requirements.isSetSupported("WordDesktopApi", "1.2")) {
-    return Word.run(async (context) => {
-
-      const bodyShapes = context.document.body.shapes;
-      const headerShapes = context.document.sections.getFirst().getHeader(Word.HeaderFooterType.primary).shapes;
-      const footerShapes = context.document.sections.getFirst().getFooter(Word.HeaderFooterType.primary).shapes;
-      bodyShapes.load("items/altTextDescription");
-      headerShapes.load("items/altTextDescription");
-      footerShapes.load("items/altTextDescription");
-
-      await context.sync();
-
-      const bodyShapesArray = bodyShapes.items.map((p) => {return p.altTextDescription;});
-      const footerShapesArray = footerShapes.items.map((p) => {return p.altTextDescription;});
-      const headerShapesArray = headerShapes.items.map((p) => {return p.altTextDescription;});
-      const collated = bodyShapesArray.concat(headerShapesArray, footerShapesArray);
-
-      const count = collated.filter((altText) => altText === UID).length;
-
-      return count;
-    });
-  } else {
-    // don't have WordDesktopApi 1.2. Search OOXML.
-
-    return Word.run(async (context) => {
-
-      const ooxml = context.document.body.getOoxml();      
-
-      taskpaneLog("countDuplicateImages(): found from OOXML: \n" + ooxml);
-
-      return -1;
-    });
-    
-    return 99;
-  }
-
-  return 0;
 }
 
 /** assign a new UID to any image(s) with duplicate UID
@@ -862,9 +823,20 @@ function handlerButtonReset() : void {
   setTextAreaContent(textareaAdvanced!, msl_lyWrapperSimple);
 }
 
+/** this is called by the MsLilyTextEditor widgets when user makes edits... */
+async function cbTriggerRender() : Promise<void> {
+  // actually, need to first check that a render will work.
+  // server update needed: need to run lilypond to test that the code is valid
+  if(msl_AutoRender) {
+    msl_AutoRender = false;
+    await handlerButtonRender();
+    msl_AutoRender = true;
+  }
+}
+
 /**
 * collect code, send to render, fetch & display image in taskpane preview element
-* 
+* s
 * @todo Need error handling ... there are lots of steps that could fail; currently only logging.
 * */
 async function handlerButtonRender() : Promise<void> {
@@ -1669,6 +1641,8 @@ Office.onReady(async (info) => {
       e!.onclick = handlerButtonLocalBrowserItemsShow;
       e!.style.visibility = "visible";
   }
+
+  msl_AutoRender = true;
 
   taskpaneLog("\nMsLily startup ends!\n");
 

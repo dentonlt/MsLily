@@ -24,6 +24,7 @@ export default class MsLilyTextArea {
     private maxHistoryLength : number; // maximum history entries
     private debounceHandle : string | number | NodeJS.Timeout | null = null; // handle to existing timeout (if any)
     private history : MsLilyHistoryRecord[] = []; // array of undo records
+    private cbRender : (() => Promise<void>) | undefined = undefined;
 
     /** log messages to visible HTML textarea; tee to console */
     private taskpaneLog = (text : string) => {
@@ -40,8 +41,8 @@ export default class MsLilyTextArea {
         }
     }
 
-    /** read ta.value, add item this.history */
-    private cbAddHistoryRecord() {
+    /** read ta.value, add item this.history. Attempt render. */
+    private cbPostponedAction() {
 
         this.undoIndex++; // adding an entry, move our pointer up the queue ...
 
@@ -61,6 +62,10 @@ export default class MsLilyTextArea {
         if(this.history.length > this.maxHistoryLength)
             this.history = this.history.slice(1); // include second element to the last element in the array ...
 
+        // call user's render function
+        if(this.cbRender)
+            this.cbRender(); // easy :)
+
         this.debounceHandle = null; // this timeout has been completed
         // this.taskpaneLog("MsLilyTextArea::cbAddHistoryRecord(): added record; count records: " + this.history.length);
 
@@ -72,7 +77,7 @@ export default class MsLilyTextArea {
             // this.taskpaneLog("MsLilyTextArea::cbTextAreaInput() starts")
             if(this.debounceHandle !== null)
                 clearTimeout(this.debounceHandle);
-            this.debounceHandle = setTimeout(() => this.cbAddHistoryRecord(), this.debounceTime); 
+            this.debounceHandle = setTimeout(() => this.cbPostponedAction(), this.debounceTime);
             // this.taskpaneLog("MsLilyTextArea::cbTextAreaInput() ends");
         } catch (err) {
             this.taskpaneLog("Caught error in cbTextAreaInput: " + String(err));
@@ -85,6 +90,7 @@ export default class MsLilyTextArea {
     constructor(
         ta : HTMLTextAreaElement,
         taskpaneLogElement : HTMLTextAreaElement | null = null,
+        cbRender : (() => Promise<void>) | undefined = undefined,
         debounceTime : number = 500,
         maxHistoryLength : number = 50) {
 
@@ -92,6 +98,7 @@ export default class MsLilyTextArea {
             this.taskpaneLogElement = taskpaneLogElement;
             this.debounceTime = debounceTime;
             this.maxHistoryLength = maxHistoryLength;
+            this.cbRender = cbRender;
             if(this.ta) {
 
                 // record change records:
@@ -124,9 +131,9 @@ export default class MsLilyTextArea {
             this.ta.addEventListener("keyup", listener);
     }
 
-    /** set the debounce time in milliseconds. After that wait, an undo entry is made. */
+    /** set the debounce time in milliseconds. After, make undo entry + try to render. */
     setDebounceTime(ms : number = 400) {
-        this.debounceTime = ms
+        this.debounceTime = ms;
     }
     
     /** gets the MsLilyHistoryRecord array */
@@ -190,7 +197,7 @@ export default class MsLilyTextArea {
     {
         if(this.ta) {
             this.ta.value = text;
-            this.cbAddHistoryRecord();
+            this.cbPostponedAction();
         }
     }
 
