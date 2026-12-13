@@ -868,12 +868,11 @@ async function handlerButtonRender() : Promise<void> {
     
     buttonRender!.disabled = false;
     if (response) {
-      taskpaneLog("Success! POST response received: " + response.message, {tee:true});
 
       if (!response.img) {
-        taskpaneLog("POST response image was blank.", {tee: true});
+        taskpaneLog("Render failed. lilypond says:\n" + response.message, {tee: true});
       } else {
-
+        taskpaneLog("Render: success!", {tee:true});
         // copy image into taskpane previewer
         if (!imgEl) {
           taskpaneLog('Error finding image element - cannot preview', {tee: true});
@@ -892,7 +891,7 @@ async function handlerButtonRender() : Promise<void> {
 
     } // end if server responded
     else {
-      taskpaneLog('Server returned a failure response - check your code:\n' + getCode(), {tee: true});
+      taskpaneLog('Server returned a failure response (' + typeof(response) + ")'" , {tee: true});
       if(imgEl)
         imgEl.src = "";
     }

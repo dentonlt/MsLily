@@ -669,9 +669,15 @@ func callRender(w http.ResponseWriter, r *http.Request, postData *POSTCode) (str
 
 	instanceCount--
 	if err != nil {
-		log.Printf("callRender(): renderer failed: %v\n%s", err, cw.buf.String())
-		http.Error(w, "callRender(): renderer failed", http.StatusInternalServerError)
-		return "", false
+		log.Printf("callRender(): renderer failed: %v\n%s\n", err, cw.buf.String())
+		//http.Error(w, "callRender(): renderer failed", http.StatusInternalServerError)
+
+		_, halfMsg, _ := strings.Cut(cw.buf.String(), "score.ly:")
+		msg, _, _ := strings.Cut(halfMsg, "\nInterpreting music...")
+		rep := strings.ReplaceAll(tmpDir, `\`, `/`) + `/`
+		msg = strings.ReplaceAll(msg, rep, "")
+		log.Printf("callRender(): replaced %s", rep)
+		return "score.ly:" + msg, false
 	}
 
 	log.Printf("callRender(): lilypond run time: real %s / user %s / sys %s", durTime, cmd.ProcessState.UserTime(), cmd.ProcessState.SystemTime())
@@ -696,23 +702,28 @@ func handleRequests(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// render (call lilypond)
-	tmpDir, success := callRender(w, r, &postData)
+	renderOutput, success := callRender(w, r, &postData)
 	if !success {
+		log.Printf("handleRequests(): callRender() returned an error: %s", renderOutput)
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(POSTresponse{Message: renderOutput}); err != nil {
+			log.Printf("handleRequests(): error capturing error message from callRender(): %s", err.Error())
+		}
 		return
 	}
-	defer os.RemoveAll(tmpDir) // need to clean up on behalf of callRender()
+	defer os.RemoveAll(renderOutput) // need to clean up on behalf of callRender()
 
 	// crop image. lilypond -dcrop bashes staff-spacing ... can't use it.
 
 	var croppedBuf bytes.Buffer
-	outPath := filepath.Join(tmpDir, "score.png")
+	outPath := filepath.Join(renderOutput, "score.png")
 	if !cropImageFile(outPath, &croppedBuf, 0, resolution) {
 		return
 	}
 
 	// send data back to caller :)
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(POSTresponse{Message: "okay!", Image: croppedBuf.Bytes()}); err != nil {
+	if err := json.NewEncoder(w).Encode(POSTresponse{Message: "okay", Image: croppedBuf.Bytes()}); err != nil {
 		http.Error(w, "handleRequests(): JSON encoding error", http.StatusInternalServerError)
 		log.Printf("handleRequests(): error encoding JSON for response")
 		return
