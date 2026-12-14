@@ -88,6 +88,7 @@ var selectResolution: HTMLSelectElement | null;
 var checkBoxRaggedRight: HTMLInputElement | null;
 var checkBoxTransparent: HTMLInputElement | null;
 var checkBoxPageAttach: HTMLInputElement | null;
+var checkBoxAutoRender: HTMLInputElement | null;
 var buttonReplace: HTMLButtonElement | null;
 var imgPreviewElement: HTMLImageElement | null;
 var labelPreviewZoom: HTMLLabelElement | null;
@@ -267,6 +268,10 @@ async function getHTMLElementHandles(): Promise<void> {
     taskpaneLog("page-attach on Word Desktop; not yet on Word for Web.");
     // TODO: support page-attach by editing OOXML ...
   }
+
+  checkBoxAutoRender = document.getElementById("checkbox-autoRender") as HTMLInputElement;
+    checkBoxAutoRender.checked = true;
+    checkBoxAutoRender.onclick = () => { msl_AutoRender = checkBoxAutoRender!.checked; }
 
   imgPreviewElement = document.getElementById("img-preview") as HTMLImageElement;
   imgPreviewElement.onload = () => {
