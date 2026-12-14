@@ -876,8 +876,14 @@ async function handlerButtonRender() : Promise<void> {
 
       if (!response.img) {
         taskpaneLog("Render failed. lilypond says:\n" + response.message, {tee: true});
+        textareaSimple!.getTextArea()!.style.borderColor = "red";
+        textareaSimple!.getTextArea()!.style.outline = "none"; // override browser border style
+
       } else {
         taskpaneLog("Render: success!", {tee:true});
+        textareaSimple!.getTextArea()!.style.borderColor = "black";
+        textareaSimple!.getTextArea()!.style.outline = ""; // let browser manage border style
+
         // copy image into taskpane previewer
         if (!imgEl) {
           taskpaneLog('Error finding image element - cannot preview', {tee: true});
