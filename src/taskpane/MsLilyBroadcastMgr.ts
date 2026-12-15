@@ -55,10 +55,10 @@ export default class MsLilyBroadcastManager {
   private taskpaneLogElement : HTMLTextAreaElement | null = null;
 
   /** method to call for managing a data request */
-  private handleIncomingRequest : ((data : MsLilyBroadcastDataRequest) => void) | null = null;
+  private handleIncomingRequest : ((data : MsLilyBroadcastDataRequest) => Promise<void>) | null = null;
 
   /** method to call for managing response data received */
-  private handleIncomingResponse : ((data: MsLilyBroadcastDataResponse) => void) | null = null;
+  private handleIncomingResponse : ((data: MsLilyBroadcastDataResponse) => Promise<void>) | null = null;
 
   /** updated using ping() */
   private countListeners : number = 0;
@@ -162,12 +162,12 @@ export default class MsLilyBroadcastManager {
   }
 
   /** assign a function to handle incoming responses */
-  setIncomingResponseHandler(callback : (data : MsLilyBroadcastDataResponse) => void | null) {
+  setIncomingResponseHandler(callback : ((data : MsLilyBroadcastDataResponse) => Promise<void>) | null) {
     this.handleIncomingResponse = callback;
   }
 
   /** assign a function to handle incoming requests */
-  setIncomingRequestHandler(callback : (data : MsLilyBroadcastDataRequest) => void | null) {
+  setIncomingRequestHandler(callback : ((data : MsLilyBroadcastDataRequest) => Promise<void>) | null) {
     this.handleIncomingRequest = callback;
   }
 
