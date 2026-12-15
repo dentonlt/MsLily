@@ -3,10 +3,12 @@
   CHANGES
   20261024 - dentonlt; first version
   20261026 - dentonlt; excerpt class/interface from standalone project to module
+  20261215 - dentonlt; change/prefer null in MsLilyXMLPartNode, getXML()
 
 */
 
-// container for data pushed into XML tree
+// container for data pushed into XML tree.
+// 20261215: Prefer T | null here.
 export interface MsLilyXMLPartNode {
   namespace: string | null;
   id : string | null;
@@ -45,7 +47,7 @@ export default class MsLilyXMLPartManager {
 
     console.log(msg); // cc stdout
 
-    if (!this.taskpaneLogElement) // if undefined ...
+    if (!this.taskpaneLogElement) // if null ...
       return;
 
     // append text
@@ -102,7 +104,7 @@ export default class MsLilyXMLPartManager {
   }
 
   /** for this object's namespace, return full XML as text */
-  public async getXML() : Promise<string | undefined> {
+  public async getXML() : Promise<string | null> {
     return await Word.run(async (context) => {
       this.taskpaneLog("XMLPartManager::getXML() begins");
       
@@ -115,7 +117,7 @@ export default class MsLilyXMLPartManager {
       if(parts.isNullObject) {
         this.taskpaneLog("did not find matching part.");
         this.taskpaneLog("XMLPartManager::getXML() ends");
-        return;
+        return null;
       }
 
       const xmlString = parts.getXml();
