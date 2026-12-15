@@ -426,7 +426,7 @@ async function getHTMLElementHandles(): Promise<void> {
  * @param tee - optional; copy msg to console.log()
  * 
  */
-function taskpaneLog(msg: string,   { verbosity = 5, tee = false }: { verbosity?: any; tee?: boolean } = {}) : void {
+function taskpaneLog(msg: string, { verbosity = 5, tee = false }: { verbosity?: any; tee?: boolean } = {}) : void {
   try {
     if(tee) console.log(msg); // duplicate to console
     if ((!taskpaneLogElement)||(verbosity < logVerbosity)) return; // nothing to do
@@ -437,6 +437,16 @@ function taskpaneLog(msg: string,   { verbosity = 5, tee = false }: { verbosity?
   } catch (error) {
     // swallow/ignore ... this fxn may be called during clalbacks, so we can't fail
   }
+}
+
+/** log error; handles unknown thrown error object */
+function logError(where: string, error: unknown): void {
+  const msg = "Caught error: " +
+    (error instanceof OfficeExtension.Error
+      ? `${where}: ${error.code}: ${error.message} ${JSON.stringify(error.debugInfo)}`
+      : `${where}: ${String(error)}`);
+  taskpaneLog(msg);
+  console.error(msg);
 }
 
 /** Kudos to GeeksForGeeks. Adapted from:
@@ -1522,43 +1532,43 @@ async function adjustRenderSize() : Promise<void>  {
 async function adjustLineWidth(): Promise<void>  {
   // taskpaneLog("adjustLineWidth() begins");
 
-  if (Office.context.requirements.isSetSupported("WordApi", "1.3")) {
-
-    try {
-      const origAdvText = textareaAdvanced!.getValue();
-      const matches = origAdvText.match(new RegExp("^"+msl_PlaceholderDynamicLineWidth, "m"));
-
-      if(matches) {
-        // get actual line width ...
-        Word.run(async (context) => {
-
-          //taskpaneLog("load properties");
-          const pageSetup = context.document.pageSetup;
-          pageSetup.load("pageWidth, leftMargin, rightMargin");
-          await context.sync();
-          
-          // calculate line width in mm: pageSetup is in points (72 points per inch)
-          //taskpaneLog("calculate line width");
-          const lineWidthMillimeters = Math.round((pageSetup.pageWidth - pageSetup.leftMargin - pageSetup.rightMargin)/72 * 25.4);
-          
-          taskpaneLog("Linewidth: " + lineWidthMillimeters + "mm");
-
-          // when enabled, line becomes:
-          // line-width 100\mm %%msl_PlaceholderDynamicLineWidth
-          // this facilitates disabling easily
-          const newAdvText = origAdvText.replace(msl_PlaceholderDynamicLineWidth, "line-width = " + lineWidthMillimeters + "\\mm " + msl_PlaceholderDynamicLineWidth);
-          setTextAreaContent(textareaAdvanced!, newAdvText);
-          //taskpaneLog("adjusted lineWidth");
-
-        });
-      } else {
-        taskpaneLog("adjustLineWidth(): no adjustment; missing " + msl_PlaceholderDynamicLineWidth);
-      }
-    } catch (error) {
-      taskpaneLog("adjustLineWidth() caught error: " + error);
-    }
-  } else {
+  if(!Office.context.requirements.isSetSupported("WordApi", "1.3")) {
     taskpaneLog("adjustLineWidth(): WordApi 1.3 not supported. Cannot read page width.");
+    return;
+  }
+
+  try {
+    const origAdvText = textareaAdvanced!.getValue();
+    const matches = origAdvText.match(new RegExp("^"+msl_PlaceholderDynamicLineWidth, "m"));
+
+    if(matches) {
+      // get actual line width ...
+      Word.run(async (context) => {
+
+        //taskpaneLog("load properties");
+        const pageSetup = context.document.pageSetup;
+        pageSetup.load("pageWidth, leftMargin, rightMargin");
+        await context.sync();
+        
+        // calculate line width in mm: pageSetup is in points (72 points per inch)
+        //taskpaneLog("calculate line width");
+        const lineWidthMillimeters = Math.round((pageSetup.pageWidth - pageSetup.leftMargin - pageSetup.rightMargin)/72 * 25.4);
+        
+        // taskpaneLog("Linewidth: " + lineWidthMillimeters + "mm");
+
+        // when enabled, line becomes:
+        // line-width 100\mm %%msl_PlaceholderDynamicLineWidth
+        // this facilitates disabling easily
+        const newAdvText = origAdvText.replace(msl_PlaceholderDynamicLineWidth, "line-width = " + lineWidthMillimeters + "\\mm " + msl_PlaceholderDynamicLineWidth);
+        setTextAreaContent(textareaAdvanced!, newAdvText);
+        //taskpaneLog("adjusted lineWidth");
+
+      });
+    } else {
+      taskpaneLog("adjustLineWidth(): no adjustment; missing " + msl_PlaceholderDynamicLineWidth);
+    }
+  } catch (error) {
+    taskpaneLog("adjustLineWidth() caught error: " + error);
   }
 
 }

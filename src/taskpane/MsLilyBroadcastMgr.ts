@@ -89,6 +89,16 @@ export default class MsLilyBroadcastManager {
       }
   }
 
+  /** log error; handles unknown thrown error object */
+  private logError(where: string, error: unknown): void {
+    const msg = "Caught error: " +
+      (error instanceof OfficeExtension.Error
+        ? `${where}: ${error.code}: ${error.message} ${JSON.stringify(error.debugInfo)}`
+        : `${where}: ${String(error)}`);
+    this.taskpaneLog(msg);
+    console.error(msg);
+  }
+
   /** send messages to correct handlers ... */
   private postmaster(event : MessageEvent) {
 

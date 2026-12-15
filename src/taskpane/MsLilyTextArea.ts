@@ -41,6 +41,16 @@ export default class MsLilyTextArea {
         }
     }
 
+    /** log error; handles unknown thrown error object */
+    private logError(where: string, error: unknown): void {
+        const msg = "Caught error: " +
+        (error instanceof OfficeExtension.Error
+            ? `${where}: ${error.code}: ${error.message} ${JSON.stringify(error.debugInfo)}`
+            : `${where}: ${String(error)}`);
+        this.taskpaneLog(msg);
+        console.error(msg);
+    }
+
     /** read ta.value, add item this.history. Call user's render cb (cbRender). */
     private cbPostponedAction() {
 
