@@ -198,7 +198,7 @@ async function getHTMLElementHandles(): Promise<void> {
 
   // inject build time into HTML
   const buildtag = document.getElementById("buildtag") as HTMLDivElement;
-  if(buildtag !== undefined) {
+  if(buildtag) {
     buildtag!.textContent = "build: " + process.env.BUILD_TIME!;
   }
 
@@ -685,7 +685,9 @@ async function fixDuplicateImageUIDs() : Promise<number> {
   // We don't need to check whether array[0] has a duplicate ... we'll start at array[length] and
   // work down to [0], so it's already been checked.
   var count = 0;
-  var lastCheckedUID : string | undefined = undefined; // remember last checked UID; only need to check that one once
+
+  // remember last checked UID; only need to check that one once. Array.pop() provides string|undefined, so we have to use that.
+  var lastCheckedUID : string | undefined = undefined; 
 
   for(let i = listUIDText.length-1; i > 0; i--) {
 
@@ -1565,7 +1567,7 @@ function getCode(): string {
 // MARK: RENDER, IPC
 ///////////
 
-async function sendPostRequest(url: string, data: POSTData): Promise<POSTResponse | undefined> {
+async function sendPostRequest(url: string, data: POSTData): Promise<POSTResponse | null> {
   try {
     // Axios uses generics <ResponseDataType, AxiosResponseWrapper, RequestDataType>
     const config = {
@@ -1585,7 +1587,7 @@ async function sendPostRequest(url: string, data: POSTData): Promise<POSTRespons
     } else {
       console.error('Unexpected Error:', error);
     }
-    return undefined;
+    return null; // remember last checked UID; only need to check that one once;
   }
 } 
 
