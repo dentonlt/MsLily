@@ -202,7 +202,7 @@ async function getHTMLElementHandles(): Promise<void> {
     buildtag!.textContent = "build: " + process.env.BUILD_TIME!;
   }
 
-  // TODO: all these need null checks before assignment ...
+  // TODO: all these need checks before assignment ...
 
   // Textarea Editor
   buttonRender = document.getElementById("button-render") as HTMLButtonElement;
@@ -236,12 +236,16 @@ async function getHTMLElementHandles(): Promise<void> {
   document.getElementById("button-fixDuplicateUIDs")!.onclick = handlerFindDuplicateUIDs;
   document.getElementById("button-countDuplicates")!.onclick = handlerCountDuplicates;
   
-  // set up lilypond code editors :)
-  textareaSimple = new MsLilyTextArea(document.getElementById("textarea-simple") as HTMLTextAreaElement, taskpaneLogElement, cbTriggerRender);
-  setTextAreaContent(textareaSimple!, msl_lyDefaultCode);
+  // set up lilypond code editors. MsLilyTextArea throws on failed constructor, getElementById may return null.
+  try {
+    textareaSimple = new MsLilyTextArea(document.getElementById("textarea-simple") as HTMLTextAreaElement, taskpaneLogElement, cbTriggerRender);
+    setTextAreaContent(textareaSimple!, msl_lyDefaultCode);
 
-  textareaAdvanced = new MsLilyTextArea(document.getElementById("textarea-advanced") as HTMLTextAreaElement, taskpaneLogElement, cbTriggerRender);
-   setTextAreaContent(textareaAdvanced!, msl_lyWrapperSimple);
+    textareaAdvanced = new MsLilyTextArea(document.getElementById("textarea-advanced") as HTMLTextAreaElement, taskpaneLogElement, cbTriggerRender);
+    setTextAreaContent(textareaAdvanced!, msl_lyWrapperSimple);
+  } catch (err) {
+    taskpaneLog("MsLilyTextArea allocation threw an error. Using default HTMLTextAreaElement(s). Message:" + err)
+  }
 
 
   textareaLibrary = document.getElementById("textarea-library") as HTMLTextAreaElement;
