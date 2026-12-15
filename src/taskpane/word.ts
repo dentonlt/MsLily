@@ -628,7 +628,7 @@ async function pushEditorsToXML(uid : string) : Promise<void> {
 */
 async function getAltTextDescriptionList() : Promise<string[]> {
 
-  if (Office.context.requirements.isSetSupported("WordDesktopApi", "1.2")) {
+  if (Office.context.requirements.isSetSupported("WordApiDesktop", "1.2")) {
 
     return Word.run(async (context) => {
       const bodyImages = context.document.body.inlinePictures;
@@ -638,7 +638,7 @@ async function getAltTextDescriptionList() : Promise<string[]> {
       headerImages.load("items/altTextDescription");
       footerImages.load("items/altTextDescription");
 
-      // body.shapes requires WordDesktopApi 1.2
+      // body.shapes requires WordApiDesktop 1.2
       const bodyShapes = context.document.body.shapes;
       const headerShapes = context.document.sections.getFirst().getHeader(Word.HeaderFooterType.primary).shapes;
       const footerShapes = context.document.sections.getFirst().getFooter(Word.HeaderFooterType.primary).shapes;
@@ -661,7 +661,7 @@ async function getAltTextDescriptionList() : Promise<string[]> {
       return collated;
     });
   } else {
-    taskpaneLog("getAltTextDescriptionList(): WordApi 1.2 not supported. Cannot read AltTextDescription from images.");
+    taskpaneLog("getAltTextDescriptionList(): WordApiDesktop 1.2 not supported. Cannot read AltTextDescription from images.");
     return []; // return empty array
   }
 }
