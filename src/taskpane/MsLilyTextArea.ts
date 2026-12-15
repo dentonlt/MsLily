@@ -41,7 +41,7 @@ export default class MsLilyTextArea {
         }
     }
 
-    /** read ta.value, add item this.history. Attempt render. */
+    /** read ta.value, add item this.history. Call user's render cb (cbRender). */
     private cbPostponedAction() {
 
         this.undoIndex++; // adding an entry, move our pointer up the queue ...
@@ -62,13 +62,11 @@ export default class MsLilyTextArea {
         if(this.history.length > this.maxHistoryLength)
             this.history = this.history.slice(1); // include second element to the last element in the array ...
 
-        // call user's render function
-        if(this.cbRender)
-            this.cbRender(); // easy :)
+        if(this.cbRender) // call user's render function
+            this.cbRender();
 
         this.debounceHandle = null; // this timeout has been completed
         // this.taskpaneLog("MsLilyTextArea::cbAddHistoryRecord(): added record; count records: " + this.history.length);
-
     }
 
     /** when user edits ta ... start or reset setTimeout(cbAddHistoryRecord) */
@@ -93,19 +91,17 @@ export default class MsLilyTextArea {
         cbRender : (() => Promise<void>) | null = null,
         debounceTime : number = 500,
         maxHistoryLength : number = 50) {
-
             this.ta = ta;
             this.taskpaneLogElement = taskpaneLogElement;
             this.debounceTime = debounceTime;
             this.maxHistoryLength = maxHistoryLength;
             this.cbRender = cbRender;
             if(this.ta) {
-
-                // record change records:
-                this.ta.addEventListener("input", () => this.cbTextAreaInput());
-
-                // watch for redo/undo keypresses:
-                this.setKeyUpListener((event : KeyboardEvent) => {
+                this.ta.addEventListener("input", // record change records:
+                    () => this.cbTextAreaInput()); 
+                this.ta.spellcheck = false; // disable spell check
+                this.setKeyUpListener( // watch for redo/undo keypresses:
+                    (event : KeyboardEvent) => {
                     if((event.ctrlKey == true)
                         &&(event.altKey == false)&&(event.shiftKey == false)) {                        
                         if(event.code == "KeyY") {
@@ -118,7 +114,6 @@ export default class MsLilyTextArea {
                         }
                     }
                 });
-
             }
             else {
                 const msg = "MsLilyTextArea::constructor(): failed. Incoming HTMLTextAreaElement is null. Cannot wrap ... this is probably bad.";
@@ -208,7 +203,6 @@ export default class MsLilyTextArea {
         return this.ta?.value ?? "";
     }
 
-    
 
 }
 
