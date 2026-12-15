@@ -24,7 +24,7 @@ export default class MsLilyTextArea {
     private maxHistoryLength : number = 50; // maximum history entries
     private debounceHandle : string | number | NodeJS.Timeout | null = null; // handle to existing timeout (if any)
     private history : MsLilyHistoryRecord[] = []; // array of undo records
-    private cbRender : (() => Promise<void>) | undefined = undefined;
+    private cbRender : (() => Promise<void>) | null = null;
 
     /** log messages to visible HTML textarea; tee to console */
     private taskpaneLog = (text : string) => {
@@ -90,7 +90,7 @@ export default class MsLilyTextArea {
     constructor(
         ta : HTMLTextAreaElement,
         taskpaneLogElement : HTMLTextAreaElement | null = null,
-        cbRender : (() => Promise<void>) | undefined = undefined,
+        cbRender : (() => Promise<void>) | null = null,
         debounceTime : number = 500,
         maxHistoryLength : number = 50) {
 
@@ -120,9 +120,11 @@ export default class MsLilyTextArea {
                 });
 
             }
-            else 
-                this.taskpaneLog("MsLilyTextArea::constructor(): incoming HTMLTextAreaElement undefined. Cannot allocate element wrapper ... this is probably bad.");
-
+            else {
+                const msg = "MsLilyTextArea::constructor(): failed. Incoming HTMLTextAreaElement is null. Cannot wrap ... this is probably bad.";
+                this.taskpaneLog(msg);
+                throw(msg)
+            }
     }
 
     /** let user set their own redo/undo listener. */
