@@ -20,8 +20,8 @@ export default class MsLilyTextArea {
     private ta : HTMLTextAreaElement | null = null; // monitoring this textarea
     private taskpaneLogElement : HTMLTextAreaElement | null = null; // for pushing out log messages ...
     private undoIndex : number = -1; // current location in the undo history array
-    private debounceTime : number; // duration to wait before adding a history entry
-    private maxHistoryLength : number; // maximum history entries
+    private debounceTime : number = 500; // duration to wait before adding a history entry
+    private maxHistoryLength : number = 50; // maximum history entries
     private debounceHandle : string | number | NodeJS.Timeout | null = null; // handle to existing timeout (if any)
     private history : MsLilyHistoryRecord[] = []; // array of undo records
     private cbRender : (() => Promise<void>) | undefined = undefined;
