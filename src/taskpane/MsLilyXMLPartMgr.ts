@@ -3,7 +3,7 @@
   CHANGES
   20261024 - dentonlt; first version
   20261026 - dentonlt; excerpt class/interface from standalone project to module
-  20261215 - dentonlt; change/prefer null in MsLilyXMLPartNode, getXML()
+w  20261215 - dentonlt; change/prefer null in MsLilyXMLPartNode, getXML()
 
 */
 
@@ -161,12 +161,18 @@ export default class MsLilyXMLPartManager {
       const xmlText = parts.getXml(); // get tree
       await context.sync();
 
+      if(!xmlText) {
+        // var msg : string = "MsLilyXMLManager::getByID(): getXml() returned null - no matches possible."; 
+        // this.taskpaneLog(msg);
+        return;
+      }
+
       const p = new DOMParser(); // set up parser
       const d = p.parseFromString(xmlText.value, "text/xml");
       if (!d) {
         var msg : string = "MsLilyXMLManager::getByID(): DOMParser.parseFromString() returned null. Cannot parse XML."; 
         this.taskpaneLog(msg);
-        throw(msg);
+        return;
       }
 
       // get nodes with matching id

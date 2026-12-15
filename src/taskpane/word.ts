@@ -703,7 +703,7 @@ async function fixDuplicateImageUIDs() : Promise<number> {
       count++;
       const start = performance.now();
 
-      const XML = await msl_XMLPartMgr!.getByID(origUID); // this step is slow ... unavoidable? :(
+      const XML = await msl_XMLPartMgr!.getByID(origUID); // this is slow ... unavoidable? :(
       
       // now we hunt the duplicates, find by matching altTextDescription; replace UID, copy XML to new UID
       // All images (inline & floating) appear in Shapes collection, so we only check Shapes.
@@ -1221,8 +1221,7 @@ async function handlerButtonLocalBrowserItemsShow(this: GlobalEventHandlers, ev:
   Word.run( async (context) => {
     
     const node = await msl_XMLPartMgr!.getByID(buf.uid);
-    
-    if(node.isNullObject == false) {
+    if(!node.isNullObject) {
       taskpaneLog("CopyBuf content already exists on local doc.")
     } else {
       taskpaneLog("CopyBuf content is new ... yay!");
