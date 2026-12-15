@@ -117,7 +117,7 @@ export default class MsLilyXMLPartManager {
         this.taskpaneLog("XML String:\n" + xmlString.value + "\n");
         this.taskpaneLog("XMLPartManager::getXML() ends");
         return xmlString.value;
-    });
+      });
     } catch (error) {
       this.taskpaneLog("MsLilyXMLPartManager::getXML(node): failed - caught error in Word.run().");
       this.logError("MsLilyXMLPartManager::getXML()", error);
@@ -138,52 +138,59 @@ export default class MsLilyXMLPartManager {
       isNullObject : true
     };
 
-    await Word.run(async (context) => {
+    try {
+      await Word.run(async (context) => {
 
-      const parts = context.document.customXmlParts
-        .getByNamespace(this.namespace)
-        .getOnlyItemOrNullObject();
-      await context.sync();
+        const parts = context.document.customXmlParts
+          .getByNamespace(this.namespace)
+          .getOnlyItemOrNullObject();
+        await context.sync();
 
-      if (parts.isNullObject) {
-        // this.taskpaneLog("MsLilyXMLManager::getByID(): Word.document.customXmlParts.getByNamespace() returned null - no custom part.");
-        return;
-      }
+        if (parts.isNullObject) {
+          // this.taskpaneLog("MsLilyXMLManager::getByID(): Word.document.customXmlParts.getByNamespace() returned null - no custom part.");
+          return;
+        }
 
-      const xmlText = parts.getXml(); // get tree
-      await context.sync();
+        const xmlText = parts.getXml(); // get tree
+        await context.sync();
 
-      if(!xmlText) {
-        // var msg : string = "MsLilyXMLManager::getByID(): getXml() returned null - no matches possible."; 
-        // this.taskpaneLog(msg);
-        return;
-      }
+        if(!xmlText) {
+          // var msg : string = "MsLilyXMLManager::getByID(): getXml() returned null - no matches possible."; 
+          // this.taskpaneLog(msg);
+          return;
+        }
 
-      const p = new DOMParser(); // set up parser
-      const d = p.parseFromString(xmlText.value, "text/xml");
-      if (!d) {
-        var msg : string = "MsLilyXMLManager::getByID(): DOMParser.parseFromString() returned null. Cannot parse XML."; 
-        this.taskpaneLog(msg);
-        return;
-      }
+        const p = new DOMParser(); // set up parser
+        const d = p.parseFromString(xmlText.value, "text/xml");
+        if (!d) {
+          var msg : string = "MsLilyXMLManager::getByID(): DOMParser.parseFromString() returned null. Cannot parse XML."; 
+          this.taskpaneLog(msg);
+          return;
+        }
 
-      // get nodes with matching id
-      const nodes = d.querySelectorAll("[id=\"" + id + "\"]");
-      if(nodes.length < 1) {
-        // this.taskpaneLog("no matches for ID.");
-        return;
-      }
-      /*} else if (nodes.length > 1) {
-        this.taskpaneLog("More than one match found! Only printing and returning first find.");
-      }*/
+        // get nodes with matching id
+        const nodes = d.querySelectorAll("[id=\"" + id + "\"]");
+        if(nodes.length < 1) {
+          // this.taskpaneLog("no matches for ID.");
+          return;
+        }
+        /*} else if (nodes.length > 1) {
+          this.taskpaneLog("More than one match found! Only printing and returning first find.");
+        }*/
 
-      r.id = nodes[0].getAttribute("id")!;
-      r.codeSimple = this.deescapeStringFromXML(nodes[0].childNodes[0].textContent ?? "");
-      r.codeAdvanced = this.deescapeStringFromXML(nodes[0].childNodes[1].textContent ?? "");      
-      r.namespace = nodes[0].getAttribute("xmlns");
-      r.isNullObject = false; // we got something!
-      
-    });
+        r.id = nodes[0].getAttribute("id")!;
+        r.codeSimple = this.deescapeStringFromXML(nodes[0].childNodes[0].textContent ?? "");
+        r.codeAdvanced = this.deescapeStringFromXML(nodes[0].childNodes[1].textContent ?? "");      
+        r.namespace = nodes[0].getAttribute("xmlns");
+        r.isNullObject = false; // we got something!
+        
+      });
+    } catch (error) {
+      this.taskpaneLog("MsLilyXMLPartManager::getByID(node): failed - caught error in Word.run().");
+      this.logError("MsLilyXMLPartManager::getByID()", error);
+      r.isNullObject = true; // jic
+      return r;
+    };
     // this.taskpaneLog("XMLPartManager::getByID() ends");
     return r;
   }
@@ -234,83 +241,96 @@ export default class MsLilyXMLPartManager {
 
   public async deleteByID(id : string) {
     this.taskpaneLog("\nXMLPartManager::deleteByID() starts");
-    await Word.run(async (context) => {
 
-      const part = context.document.customXmlParts
-        .getByNamespace(this.namespace)
-        .getOnlyItemOrNullObject();
-      await context.sync();
-      if (part.isNullObject) {
-        this.taskpaneLog("Found no matching custom part");
-      }
+    try {
+      await Word.run(async (context) => {
 
-      this.taskpaneLog("Deleting.")
-      part.deleteElement(`/ns:entries/ns:entry[@id='${id}']`, { ns: this.namespace });
+        const part = context.document.customXmlParts
+          .getByNamespace(this.namespace)
+          .getOnlyItemOrNullObject();
+        await context.sync();
+        if (part.isNullObject) {
+          this.taskpaneLog("Found no matching custom part");
+        }
 
-    });
-    this.taskpaneLog("nXMLPartManager::deleteByID() ends");
+        this.taskpaneLog("Deleting.")
+        part.deleteElement(`/ns:entries/ns:entry[@id='${id}']`, { ns: this.namespace });
+
+      });
+      this.taskpaneLog("nXMLPartManager::deleteByID() ends");
+    } catch (error) {
+      this.taskpaneLog("MsLilyXMLPartManager::deleteByID(): failed - caught error in Word.run().");
+      this.logError("MsLilyXMLPartManager::deleteByID()", error);
+      return null;
+    };
   }
 
   // delete the full customXMLpart. Careful: this will definitely delete all lilypond code ...
   public async deleteAll() {
-    await Word.run(async (context) => {
-      this.taskpaneLog("\nXMLPartManager::deleteAll() starts");
-    
-      const part = context.document.customXmlParts
-        .getByNamespace(this.namespace)
-        .getOnlyItemOrNullObject();
-      await context.sync();
-
-      if(part.isNullObject) {
-        this.taskpaneLog("no matching part for namespace - nothing to do.")
-      } else {
-        this.taskpaneLog("deleting.");
-        part.delete();
+    try {
+      await Word.run(async (context) => {
+        this.taskpaneLog("\nXMLPartManager::deleteAll() starts");
+      
+        const part = context.document.customXmlParts
+          .getByNamespace(this.namespace)
+          .getOnlyItemOrNullObject();
         await context.sync();
-      }
-      this.taskpaneLog("XMLPartManager::deleteAll() ends");
-    });
+
+        if(part.isNullObject) {
+          this.taskpaneLog("no matching part for namespace - nothing to do.")
+        } else {
+          this.taskpaneLog("deleting.");
+          part.delete();
+          await context.sync();
+        }
+        this.taskpaneLog("XMLPartManager::deleteAll() ends");
+      });
+    } catch (error) {
+      this.taskpaneLog("MsLilyXMLPartManager::deleteAll(): failed - caught error in Word.run().");
+      this.logError("MsLilyXMLPartManager::deleteAll()", error);
+      return;
+    };
   } // end deleteAll()
 
-  /** find all images with altTextDescription = id */
+  /** find all images with altTextDescription = id
+   * 
+   * @returns -1 if DOMParser fails; -99 on throw inside Word.run(), or number of images found.
+   * @description This searches document.body.getOoxml() for images with descr text matching id.
+  */
   public async countDuplicates(id : string) : Promise<number> {
-    this.taskpaneLog("\nMsLilyXMLPartManager::countDuplicates() starts");
-    return await Word.run(async (context) => {
+    // this.taskpaneLog("\nMsLilyXMLPartManager::countDuplicates() starts");
+    try {
+      return await Word.run(async (context) => {
+        // get document body XML
+        const body = context.document.body.getOoxml();
+        // this.taskpaneLog("\nMsLilyXMLPartManager::countDuplicates() await context.sync() ...");
+        await context.sync();
+        
+        // parse XML
+        // this.taskpaneLog("\nMsLilyXMLPartManager::countDuplicates() parsing doc body XML");
+        const p = new DOMParser();
+        const d = p.parseFromString(body.value, "application/xml");
+        if(!d) {
+          // this.taskpaneLog("MsLilyXMLPartManager::countDuplicates(): DOMParser.parseFromString() returned null. Cannot parse XML.");
+          return -1;
+        }
 
-      try {
+        // count images (1) w/ matching id and (2) skip those in the mc:Fallback area (they're a duplicate of mc:Choice)
+        const WP_NS = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
+        const MC_NS = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+        const NSResolver: XPathNSResolver = (prefix) => prefix === "wp" ? WP_NS : prefix === "mc" ? MC_NS : null;
+        const XPathString = `count(//wp:docPr[@descr='${id}' and not(ancestor::mc:Fallback)])`; // careful/warning: XPATH does not escape characters ...
+        const count = d.evaluate(XPathString, d, NSResolver, XPathResult.NUMBER_TYPE, null).numberValue;
 
-      // get document body XML
-      const body = context.document.body.getOoxml();
-      this.taskpaneLog("\nMsLilyXMLPartManager::countDuplicates() await context.sync() ...");
-      await context.sync();
-      
-      // parse XML
-      this.taskpaneLog("\nMsLilyXMLPartManager::countDuplicates() parsing doc body XML");
-      const p = new DOMParser();
-      const d = p.parseFromString(body.value, "application/xml");
-      if(!d) {
-        this.taskpaneLog("MsLilyXMLPartManager::countDuplicates(): DOMParser.parseFromString() returned null. Cannot parse XML.");
-        return -1;
-      }
-
-      // count images (1) w/ matching id and (2) skip those in the mc:Fallback area (they're a duplicate of mc:Choice)
-      const WP_NS = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
-      const MC_NS = "http://schemas.openxmlformats.org/markup-compatibility/2006";
-      const NSResolver: XPathNSResolver = (prefix) => prefix === "wp" ? WP_NS : prefix === "mc" ? MC_NS : null;
-      const XPathString = `count(//wp:docPr[@descr='${id}' and not(ancestor::mc:Fallback)])`; // careful/warning: XPATH does not escape characters ...
-      const count = d.evaluate(XPathString, d, NSResolver, XPathResult.NUMBER_TYPE, null).numberValue;
-
-      this.taskpaneLog("found " + count + " images have " + id);
-
-
-      this.taskpaneLog("MsLilyXMLPartManager::countDuplicates() ends");
-      return count;
-      } catch (error) {
-        this.taskpaneLog("MsLilyXMLPartManager::countDuplicates() caught error: " + error);
-        return -1;
-      }
-
-    });
+        // this.taskpaneLog("found " + count + " images have " + id);
+        // this.taskpaneLog("MsLilyXMLPartManager::countDuplicates() ends");
+        return count;
+      });
+    } catch (error) {
+      this.taskpaneLog("MsLilyXMLPartManager::countDuplicates(): failed - caught error in Word.run().");
+      this.logError("MsLilyXMLPartManager::countDuplicates()", error);
+      return -99;
+    };
   } // end countDuplicates()
 
 }; // end class MsLilyXMLPartManager
