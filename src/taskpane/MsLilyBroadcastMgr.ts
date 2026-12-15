@@ -206,7 +206,15 @@ export default class MsLilyBroadcastManager {
       this.taskpaneLog(`MsLilyBroadcastManager::ping(): broadcasting ping`);
       this.countListeners = 0;
       this.bc.postMessage("ping");
-      await this.sleep(sleepMilliseconds);
+
+      try {
+        await this.sleep(sleepMilliseconds);
+      } catch (error) {
+        this.taskpaneLog("MsLilyBroadcastManager::ping(): failed - caught error during await sleep().");
+        this.logError("MsLilyBroadcastManager::ping()", error);
+        return -1;
+      };
+
       return this.countListeners;
     } else {
         const msg = "MsLilyBroadcastManager::ping(): failing; invalid BroadcastChannel object.";
