@@ -23,27 +23,15 @@ export interface MsLilyXMLPartNode {
 // To do: make these flexible in the future ...
 export default class MsLilyXMLPartManager {
 
-  /// Instance
+  // INSTANCE
   private static instance: MsLilyXMLPartManager | null = null;
 
-
-  /// Properties
+  // PROPERTIES
   namespace : string;
-  map : any;
   taskpaneLogElement : HTMLTextAreaElement | null = null;
 
-  XMLDecodingMap = {
-    '&amp': '&',
-    '&lt': '<',
-    '&gt': '>',
-    '&quot': '"',
-    '&apos': "'"
-  }
+  // METHODS
 
-  // Methods
-
-
-  
   /** log output to user's element, if logging enabled */
   private taskpaneLog(msg: string) {
     console.log(msg); // cc stdout
@@ -66,9 +54,8 @@ export default class MsLilyXMLPartManager {
     console.error(msg);
   }
 
+  /** escape text; prepares writing text to XML */
   public escapeStringToXML(text : string) : string {
-    // replacement map
-    //return text;
     const encodingMap : Record<string, string> = {
       '&': '&amp;',
       '<': '&lt;',
@@ -77,13 +64,12 @@ export default class MsLilyXMLPartManager {
       "'": '&apos;'
     };
     text = text.replace(/[&<>"']/g, (matchedChar) => encodingMap[matchedChar]);
-    // this.taskpaneLog("MsLilyXMLPartMgr::escapeStringFromXML() returns {" + text + "}")
+    // this.taskpaneLog("MsLilyXMLPartMgr::escapeStringToXML() returns {" + text + "}")
     return text;
   }
 
+  /** de-escapes text read from XML */
   public deescapeStringFromXML(text : string) : string {
-    //return text;
-    // replacement map
     const deencodingMap : Record<string, string> = {
       '&amp;' : '&',
       '&lt;' : '<',
@@ -91,55 +77,55 @@ export default class MsLilyXMLPartManager {
       '&quot;' : '"',
       '&apos;' : "'"
     };
-
     for(const [key, value] of Object.entries(deencodingMap)) {
       const r = new RegExp(key, 'g');
       text = text.replace(r, value);
     }
-
     // this.taskpaneLog("MsLilyXMLPartMgr::deescapeStringFromXML() returns {" + text + "}")
-
     return text;
   }
 
-  // default constructor
-  public constructor(namespace : string, map : any, taskpaneLogElement : HTMLTextAreaElement | null) {
+  /** default constructor */
+  public constructor(namespace : string, taskpaneLogElement : HTMLTextAreaElement | null) {
     this.namespace = namespace;
-    this.map = map;
     this.taskpaneLogElement = taskpaneLogElement;
   }
 
   /** for this object's namespace, return full XML as text */
   public async getXML() : Promise<string | null> {
-    return await Word.run(async (context) => {
-      this.taskpaneLog("XMLPartManager::getXML() begins");
-      
-      // search for parts using namespace :)
-      const parts = context.document.customXmlParts
-        .getByNamespace(this.namespace)
-        .getOnlyItemOrNullObject();
-      await context.sync();
+    try {
+      return await Word.run(async (context) => {
+        this.taskpaneLog("XMLPartManager::getXML() begins");
+        
+        // search for parts using namespace :)
+        const parts = context.document.customXmlParts
+          .getByNamespace(this.namespace)
+          .getOnlyItemOrNullObject();
+        await context.sync();
 
-      if(parts.isNullObject) {
-        this.taskpaneLog("did not find matching part.");
+        if(parts.isNullObject) {
+          this.taskpaneLog("did not find matching part.");
+          this.taskpaneLog("XMLPartManager::getXML() ends");
+          return null;
+        }
+
+        const xmlString = parts.getXml();
+        await context.sync();
+
+        xmlString.value = this.deescapeStringFromXML(xmlString.value);
+
+        this.taskpaneLog("XML String:\n" + xmlString.value + "\n");
         this.taskpaneLog("XMLPartManager::getXML() ends");
-        return null;
-      }
-
-      const xmlString = parts.getXml();
-      await context.sync();
-
-      xmlString.value = this.deescapeStringFromXML(xmlString.value);
-
-      this.taskpaneLog("XML String:\n" + xmlString.value + "\n");
-      this.taskpaneLog("XMLPartManager::getXML() ends");
-      return xmlString.value;
+        return xmlString.value;
     });
+    } catch (error) {
+      this.taskpaneLog("MsLilyXMLPartManager::getXML(node): failed - caught error in Word.run().");
+      this.logError("MsLilyXMLPartManager::getXML()", error);
+      return null;
+    };
   } // end getXML();
 
- 
-
-  // print matching XML content, return XMLPartNode object; on error, property XMLPartNode.isNullObject = true
+  /** print matching XML content, return XMLPartNode object; on error, property XMLPartNode.isNullObject = true */
   public async getByID(id : string) : Promise<MsLilyXMLPartNode> {
 
     //this.taskpaneLog("\nXMLPartManager::getByID() starts");

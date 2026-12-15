@@ -174,7 +174,6 @@ const msl_StorageKeyCountTaskpanes = msl_StorageKey+"CountTaskpanes";
 
 // XML Part Management
 const msl_XMLURI = "urn:mslily:imageMetaData";
-const msl_nsmap = { ns : msl_XMLURI };
 var msl_XMLPartMgr : MsLilyXMLPartManager | null = null; // initialised in OnReady()
 var msl_BroadcastMgr : MsLilyBroadcastManager | null = null; // initialised in OnReady()
 
@@ -1618,7 +1617,7 @@ Office.onReady(async (info) => {
   taskpaneLog("MsLily startup begins.\n");
 
   // XML Part access
-  msl_XMLPartMgr = new MsLilyXMLPartManager(msl_XMLURI, msl_nsmap, taskpaneLogElement);
+  msl_XMLPartMgr = new MsLilyXMLPartManager(msl_XMLURI, /* msl_nsmap, */ taskpaneLogElement);
   if(!msl_XMLPartMgr) {
     const msg = "MsLily halt: Cannot read XML; msl_XMLPartMgr allocation failed."
     taskpaneLog(msg);
