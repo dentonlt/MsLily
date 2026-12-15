@@ -42,25 +42,31 @@ export default class MsLilyXMLPartManager {
 
   // Methods
 
+
+  
   /** log output to user's element, if logging enabled */
   private taskpaneLog(msg: string) {
-
     console.log(msg); // cc stdout
-
-    if (!this.taskpaneLogElement) // if null ...
-      return;
-
-    // append text
-    this.taskpaneLogElement!.value += msg + "\n";
-
-    // smooth scroll to bottom
-    this.taskpaneLogElement.scrollTo({
-      top: this.taskpaneLogElement.scrollHeight,
-      behavior: 'smooth'
-    });
+    if (this.taskpaneLogElement) { // append, scroll to bottom
+      this.taskpaneLogElement!.value += msg + "\n";
+      this.taskpaneLogElement.scrollTo({
+        top: this.taskpaneLogElement.scrollHeight,
+        behavior: 'smooth'
+      });
+    }
   }
 
- public escapeStringToXML(text : string) : string {
+  /** log error; handles unknown thrown error object */
+  private logError(where: string, error: unknown): void {
+    const msg = "Caught error: " +
+      (error instanceof OfficeExtension.Error
+        ? `${where}: ${error.code}: ${error.message} ${JSON.stringify(error.debugInfo)}`
+        : `${where}: ${String(error)}`);
+    this.taskpaneLog(msg);
+    console.error(msg);
+  }
+
+  public escapeStringToXML(text : string) : string {
     // replacement map
     //return text;
     const encodingMap : Record<string, string> = {
@@ -198,47 +204,46 @@ export default class MsLilyXMLPartManager {
    
   // add a node. If node.id is blank, add() will generate a GUID for the id.
   public async add(node : MsLilyXMLPartNode) : Promise<void> {
-
-    this.taskpaneLog("\nMsLilyXMLPartManager::add(id = " + node.id + ") starts");
+    // this.taskpaneLog("\nMsLilyXMLPartManager::add(id = " + node.id + ") starts");
 
     if(!node.id) {
-      this.taskpaneLog("MsLilyXMLPartManager::add(node): node.id is null, cannot add. Returning.");
+      this.taskpaneLog("MsLilyXMLPartManager::add(node): failed - node.id is null, cannot add.");
+      return;
     }
 
     if(node.namespace) {
       this.taskpaneLog("MsLilyXMLPartManager::add(node): node.namespace is set, but will be ignored.")
     }
 
-    await Word.run(async (context) => {
+    try {
+      await Word.run(async (context) => {
+        const XMLItem : string = // set up the data to be inserted ...
+          "<entry xmlns='" + this.namespace + "' id='" + node.id + "'>" +
+          "<codeSimple>" + this.escapeStringToXML(node.codeSimple ?? "") + "</codeSimple>" +
+          "<codeAdvanced>" + this.escapeStringToXML(node.codeAdvanced ?? "") + "</codeAdvanced>" +
+          "</entry>";
 
-      // set up the data to be inserted ...
-      const XMLItem : string =
-        "<entry xmlns='" + this.namespace + "' id='" + node.id + "'>" +
-        "<codeSimple>" + this.escapeStringToXML(node.codeSimple ?? "") + "</codeSimple>" +
-        "<codeAdvanced>" + this.escapeStringToXML(node.codeAdvanced ?? "") + "</codeAdvanced>" +
-        "</entry>";
-
-      // this.taskpaneLog("Inserting: " + XMLItem);
-
-      // do we already have a customXMLPart?
-      const part = context.document.customXmlParts
-        .getByNamespace(this.namespace)
-        .getOnlyItemOrNullObject();
-      await context.sync();
-
-      if (part.isNullObject) {
-        // start a new custom part, append our data
-        this.taskpaneLog("MsLilyXMLPartManager::add(): Creating new CustomXMLPart.");
-        context.document.customXmlParts.add("<entries xmlns='" + this.namespace +"'>" + XMLItem + "</entries>");
+        const part = context.document.customXmlParts // check for existing customXMLPart
+          .getByNamespace(this.namespace)
+          .getOnlyItemOrNullObject();
         await context.sync();
-      } else {
-        // append to existing custom part
-        this.taskpaneLog("MsLilyXMLPartManager::add(): Appending to existing CustomXMLPart.");
-        part.insertElement("/base:entries", XMLItem, { base : this.namespace }, 0);
-        await context.sync();
-      } 
-    });
-    this.taskpaneLog("MsLilyXMLPartManager::add() ends");
+
+        if (part.isNullObject) { // start a new custom part, append our data
+          this.taskpaneLog("MsLilyXMLPartManager::add(): Creating new CustomXMLPart.");
+          context.document.customXmlParts.add("<entries xmlns='" + this.namespace +"'>" + XMLItem + "</entries>");
+          await context.sync();
+        } else { // append to existing custom part
+          this.taskpaneLog("MsLilyXMLPartManager::add(): Appending to existing CustomXMLPart.");
+          part.insertElement("/base:entries", XMLItem, { base : this.namespace }, 0);
+          await context.sync();
+        } 
+      }); // end Word.run()
+    } catch (error) {
+      this.taskpaneLog("MsLilyXMLPartManager::add(node): failed - caught error in Word.run().");
+      this.logError("MsLilyXMLPartManager::add()", error);
+      throw error; 
+    }
+    // this.taskpaneLog("MsLilyXMLPartManager::add() ends");
   }
 
   public async deleteByID(id : string) {

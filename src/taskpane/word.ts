@@ -216,7 +216,7 @@ async function getHTMLElementHandles(): Promise<void> {
   if(Office.context.requirements.isSetSupported("WordApiDesktop", "1.2")) {
     buttonReplace!.onclick = handlerButtonReplace;
   } else {
-    taskpaneLog("Image replace on Word Desktop; not yet on Word for Web.");
+    taskpaneLog("'Replace' not yet possible on Word for Web; supported on Win Desktop.");
     buttonReplace.hidden = true;
   }
 
@@ -612,13 +612,23 @@ function isMsLilyUID(uid : string | null) : boolean {
 async function pushEditorsToXML(uid : string) : Promise<void> {
   // store editor panel code in customXMLPart:
   taskpaneLog("Pushing editor code to " + uid);
-  await Word.run(async (context) => {
-  await msl_XMLPartMgr!.add(<MsLilyXMLPartNode>{
-    id : uid,
-    codeSimple : textareaSimple!.getValue(),
-    codeAdvanced : textareaAdvanced!.getValue(),
+  try {
+    await Word.run(async (context) => {
+      await msl_XMLPartMgr!.add(<MsLilyXMLPartNode>{
+        id : uid,
+        codeSimple : textareaSimple!.getValue(),
+        codeAdvanced : textareaAdvanced!.getValue(),
+        });
     });
-  });
+  } catch (error) {
+    if (error instanceof OfficeExtension.Error) {
+      const msg : string = "pushEditorsToXML() caught error: " + error.code + " " + error.message + " " + error.debugInfo;
+      console.error(msg);
+    } else {
+      const msg : string = "pushEditorsToXML() caught error: " + error;
+      console.error(msg);
+    }
+  }
 }
 
 /** load AltTextDescription from all images in doc; store in local buffer
