@@ -1,6 +1,5 @@
 /* word.ts
-CHANGES
-202610XX - dentonlt; first version, based on MS sample project
+MsLily v2 - see github.com/dentonlt/MsLily2
 */
 
 /* global document, Office, Word */
@@ -13,7 +12,7 @@ import axios from 'axios';
 // MsLily modules
 import MsLilyXMLPartManager, { MsLilyXMLPartNode } from './MsLilyXMLPartMgr';
 import MsLilyBroadcastManager, { MsLilyBroadcastDataRequest, MsLilyBroadcastDataResponse } from './MsLilyBroadcastMgr';
-import MsLilyTextArea, { MsLilyHistoryRecord } from './MsLilyTextArea';
+import MsLilyTextArea from './MsLilyTextArea';
 
 // MARK: TYPES & CONST
 //////
@@ -96,17 +95,11 @@ var buttonRender: HTMLButtonElement | null;
 var buttonInsert: HTMLButtonElement | null;
 var buttonPreviewZoomIn: HTMLButtonElement | null;
 var buttonPreviewZoomOut: HTMLButtonElement | null;
-var buttonLocalBrowserClipboardShow: HTMLButtonElement | null;
 
 // flags, settings
 var logVerbosity: any = 0;
-var msLilyImageSelected: boolean = false;
 
 //// BUFFERS
-
-var shapeOptionsBuffer = <ShapeOptions>{
-  isNullObject : true,
-};
 
 var renderBuffer = <RenderBuffer>{
   uid : "",
