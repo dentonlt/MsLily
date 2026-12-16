@@ -111,7 +111,6 @@ var previewZoomStep = 10;
 var msl_XMLPartMgr : MsLilyXMLPartManager; // initialised in OnReady()
 var msl_BroadcastMgr : MsLilyBroadcastManager; // initialised in OnReady()
 
-
 //// BUFFERS
 
 var renderBuffer = <RenderBuffer>{

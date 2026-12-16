@@ -37,10 +37,7 @@ export default class MsLilyXMLPartManager {
     console.log(msg); // cc stdout
     if (this.taskpaneLogElement) { // append, scroll to bottom
       this.taskpaneLogElement!.value += msg + "\n";
-      this.taskpaneLogElement.scrollTo({
-        top: this.taskpaneLogElement.scrollHeight,
-        behavior: 'smooth'
-      });
+      this.taskpaneLogElement.scrollTop = this.taskpaneLogElement.scrollHeight;
     }
   }
 
@@ -226,7 +223,7 @@ export default class MsLilyXMLPartManager {
           context.document.customXmlParts.add("<entries xmlns='" + this.namespace +"'>" + XMLItem + "</entries>");
           await context.sync();
         } else { // append to existing custom part
-          this.taskpaneLog("MsLilyXMLPartManager::add(): Appending to existing CustomXMLPart.");
+          this.taskpaneLog("MsLilyXMLPartManager::add(): Appending to existing CustomXMLPart. ns = " + this.namespace);
           part.insertElement("/base:entries", XMLItem, { base : this.namespace }, 0);
           await context.sync();
         } 
