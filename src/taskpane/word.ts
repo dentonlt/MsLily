@@ -100,7 +100,7 @@ var headingIconConsole : HTMLDivElement;
 
 //// flags, settings, objects
 var logVerbosity : any = 0;
-var msl_taskpaneWidth : number = 480;
+var msl_taskpaneWidth : number = 450;
 var msl_AutoRender = false; // off at startup (pre-init); Office.onReady() sets to true after init
 var renderResolution = 300;
 var previewZoom = 100;
