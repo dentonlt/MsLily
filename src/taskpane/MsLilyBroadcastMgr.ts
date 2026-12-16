@@ -156,7 +156,7 @@ export default class MsLilyBroadcastManager {
   // MARK: public
   // Methods
 
-  /** join the MsLily BroadcastChannel */
+  /** join the MsLily BroadcastChannel; throws on error */
   constructor(panelID : string, taskpaneLogElement: HTMLTextAreaElement | null) {
     this.panelID = panelID;
     this.taskpaneLogElement = taskpaneLogElement;
@@ -191,7 +191,7 @@ export default class MsLilyBroadcastManager {
     return (this.flagWaitingUID != null);
   }
 
-  /* reset class/static countListeners, then broadcast 'ping'. sleepMilliseconds is clipped to [0 - 5000] */
+  /* reset class/static countListeners, then broadcast 'ping'. sleepMilliseconds is clipped to [0 - 5000]; throws on error. */
   async ping(sleepMilliseconds : number) : Promise<number> {
     if(this.bc) {
 
@@ -223,8 +223,8 @@ export default class MsLilyBroadcastManager {
     }
   }
 
-    /** broadcast a request for data (seek data from caller)*/
-  postRequest(requestDetails : MsLilyBroadcastDataRequest ) {
+    /** broadcast a request for data (seek data from caller); throws on error.*/
+  postRequest(requestDetails : MsLilyBroadcastDataRequest) {
    this.taskpaneLog("MsLilyBroadcastManager::postRequest(): sending request");
     if(this.bc) {
       this.bc?.postMessage(<MsLilyBroadcastMessage>{
@@ -234,13 +234,13 @@ export default class MsLilyBroadcastManager {
         });
       this.flagWaitingUID = requestDetails.uid;
     } else {
-        const msg = "MsLilyBroadcastManager::postRequest(): bc not set ... cannot use BroadcastChannel.";
-        this.taskpaneLog(msg);
-        throw new Error(msg);
+      const msg = "MsLilyBroadcastManager::postRequest(): bc not set ... cannot use BroadcastChannel.";
+      this.taskpaneLog(msg);
+      throw new Error(msg);
     }
   }
 
-  /** broadcast a response (return data to caller)*/
+  /** broadcast a response (return data to caller); throws on error.*/
   postResponse(responseDetails : MsLilyBroadcastDataResponse) {
     this.taskpaneLog("MsLilyBroadcastManager::postResponse(): sending response");
     if(this.bc) {
