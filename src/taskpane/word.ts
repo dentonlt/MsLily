@@ -76,25 +76,25 @@ declare global {
 }
 
 //// HTML elements
-var taskpaneLogElement: HTMLTextAreaElement | null;
-var textareaSimple: MsLilyTextArea | null;
-var textareaAdvanced: MsLilyTextArea | null;
-var textareaLibrary: HTMLTextAreaElement | null;
-var textareaDocVars: HTMLTextAreaElement | null;
-var divButtonRowEditor: HTMLDivElement | null;
-var selectSize: HTMLSelectElement | null;
-var selectResolution: HTMLSelectElement | null;
-var checkBoxRaggedRight: HTMLInputElement | null;
-var checkBoxTransparent: HTMLInputElement | null;
-var checkBoxPageAttach: HTMLInputElement | null;
-var checkBoxAutoRender: HTMLInputElement | null;
-var buttonReplace: HTMLButtonElement | null;
-var imgPreviewElement: HTMLImageElement | null;
-var labelPreviewZoom: HTMLLabelElement | null;
-var buttonRender: HTMLButtonElement | null;
-var buttonInsert: HTMLButtonElement | null;
-var buttonPreviewZoomIn: HTMLButtonElement | null;
-var buttonPreviewZoomOut: HTMLButtonElement | null;
+var taskpaneLogElement: HTMLTextAreaElement;
+var textareaSimple: MsLilyTextArea;
+var textareaAdvanced: MsLilyTextArea;
+var textareaLibrary: HTMLTextAreaElement;
+var textareaDocVars: HTMLTextAreaElement;
+var divButtonRowEditor: HTMLDivElement  ;
+var selectSize: HTMLSelectElement;
+var selectResolution: HTMLSelectElement;
+var checkBoxRaggedRight: HTMLInputElement;
+var checkBoxTransparent: HTMLInputElement;
+var checkBoxPageAttach: HTMLInputElement;
+var checkBoxAutoRender: HTMLInputElement;
+var imgPreviewElement: HTMLImageElement;
+var labelPreviewZoom: HTMLLabelElement;
+var buttonRender: HTMLButtonElement;
+var buttonInsert: HTMLButtonElement;
+var buttonReplace: HTMLButtonElement;
+var buttonPreviewZoomIn: HTMLButtonElement;
+var buttonPreviewZoomOut: HTMLButtonElement;
 
 // flags, settings
 var logVerbosity: any = 0;
@@ -179,127 +179,174 @@ var msl_AutoRender = false;
 // MARK: SUPPORT, UI
 ///////////
 
+/** jig to find & validate element; throws on error. Helper for getHTMLElementHandles() */
+function getElement<T extends HTMLElement>(selector : string) : T {
+  const el = document.querySelector<T>(selector); // returns null or matching elsements
+  if(!el)
+    throw new Error("getElement(): element for " + selector + " not found.")
+  return el;
+} 
 
-/**
- * called by OnReady(); assigns UI elements to variables, attaches handlers 
- */
+/** support for OnReady(). Finds & initializes HTML elements */ 
 async function getHTMLElementHandles(): Promise<void> {
 
-  // get API token from HTML ...
-  apiToken = window.API_TOKEN;
+  apiToken = window.API_TOKEN; // get API token from HTML ...
 
-  // inject build time into HTML
-  const buildtag = document.getElementById("buildtag") as HTMLDivElement;
-  if(buildtag)
-    buildtag!.textContent = "build: " + process.env.BUILD_TIME!;
-
-  // TODO: all these need checks before assignment ...
-
-  // Textarea Editor
-  buttonRender = document.getElementById("button-render") as HTMLButtonElement;
-    buttonRender!.onclick = handlerButtonRender;
-
-  buttonInsert = document.getElementById("button-insert") as HTMLButtonElement;
-    buttonInsert!.onclick = handlerButtonInsert;
-
-  
-  buttonReplace = document.getElementById("button-replace") as HTMLButtonElement;
-  if(Office.context.requirements.isSetSupported("WordApiDesktop", "1.2")) {
-    buttonReplace!.onclick = handlerButtonReplace;
-  } else {
-    taskpaneLog("'Replace' not yet possible on Word for Web; supported on Win Desktop.");
-    buttonReplace.hidden = true;
+  var buildtag : any;
+  try {  // fetch elements
+    buildtag = getElement<HTMLDivElement>("#buildtag");
+    buttonRender = getElement<HTMLButtonElement>("#button-render");
+    buttonInsert = getElement<HTMLButtonElement>("#button-insert");
+    buttonReplace = getElement<HTMLButtonElement>("#button-replace");
+    textareaSimple = new MsLilyTextArea(getElement<HTMLTextAreaElement>("#textarea-simple"), taskpaneLogElement, cbTriggerRender);
+    textareaAdvanced = new MsLilyTextArea(getElement<HTMLTextAreaElement>("#textarea-advanced"), taskpaneLogElement, cbTriggerRender);
+    textareaLibrary = getElement<HTMLTextAreaElement>("#textarea-library");
+    textareaDocVars = getElement<HTMLTextAreaElement>("#textarea-docvars");
+    divButtonRowEditor = getElement<HTMLDivElement>("#div-button-row-editor");
+    selectSize = getElement<HTMLSelectElement>("#select-size");
+    selectResolution = getElement<HTMLSelectElement>("#select-resolution");
+    checkBoxRaggedRight = getElement<HTMLInputElement>("#checkbox-ragged-right");
+    checkBoxTransparent = getElement<HTMLInputElement>("#checkbox-transparent");
+    checkBoxPageAttach = getElement<HTMLInputElement>("#checkbox-pageAttach");
+    checkBoxAutoRender = getElement<HTMLInputElement>("#checkbox-autoRender");
+    imgPreviewElement = getElement<HTMLImageElement>("#img-preview");
+    buttonPreviewZoomIn = getElement<HTMLButtonElement>("#button-previewZoomIn");
+    buttonPreviewZoomOut = getElement<HTMLButtonElement>("#button-previewZoomOut");
+    labelPreviewZoom = getElement<HTMLLabelElement>("#label-previewZoom");
+  } catch (error) {
+    const caller = "getHTMLElementHandles()";
+    taskpaneLog(caller + ": failed. Caught error from getElement().");
+    logError(caller, error);
+    return;
   }
 
-  document.getElementById("button-reset")!.onclick = handlerButtonReset;
-  document.getElementById("tab-simple")!.onclick = handlerTabs;  
-  document.getElementById("tab-advanced")!.onclick = handlerTabs;
-  document.getElementById("tab-library")!.onclick = handlerTabs;
-  document.getElementById("tab-docvars")!.onclick = handlerTabs;
+  try { // elements: attach handlers, initalize values, etc.
+    
+    buildtag.textContent = "build: " + process.env.BUILD_TIME!; // inject build time into HTML
 
-  // Textarea Console
-  document.getElementById("button-clearConsole")!.onclick = function() {
-    if(taskpaneLogElement) {
-      taskpaneLogElement.value = "";
+    buttonRender.onclick = handlerButtonRender;
+    buttonInsert.onclick = handlerButtonInsert;
+
+    if(Office.context.requirements.isSetSupported("WordApiDesktop", "1.2")) {
+      buttonReplace!.onclick = handlerButtonReplace;
+    } else {
+      buttonReplace.hidden = true;
+      checkBoxPageAttach.disabled = true;
+      taskpaneLog("page-attach and replace work on Word Desktop; not yet on Word for Web.");
     }
-  };
 
-  document.getElementById("button-fixDuplicateUIDs")!.onclick = handlerFindDuplicateUIDs;
-  document.getElementById("button-countDuplicates")!.onclick = handlerCountDuplicates;
-  
-  // set up lilypond code editors. MsLilyTextArea throws on failed constructor, getElementById may return null.
-  try {
-    textareaSimple = new MsLilyTextArea(document.getElementById("textarea-simple") as HTMLTextAreaElement, taskpaneLogElement, cbTriggerRender);
-    setTextAreaContent(textareaSimple!, msl_lyDefaultCode);
+    getElement<HTMLButtonElement>("#button-reset").onclick = handlerButtonReset;
+    getElement<HTMLButtonElement>("#tab-simple").onclick = handlerTabs;
+    getElement<HTMLButtonElement>("#tab-advanced").onclick = handlerTabs;
+    getElement<HTMLButtonElement>("#tab-library").onclick = handlerTabs;
+    getElement<HTMLButtonElement>("#tab-docvars").onclick = handlerTabs;
+    getElement<HTMLButtonElement>("#button-fixDuplicateUIDs").onclick = handlerFindDuplicateUIDs;
+    getElement<HTMLButtonElement>("#button-countDuplicates").onclick = handlerCountDuplicates;
 
-    textareaAdvanced = new MsLilyTextArea(document.getElementById("textarea-advanced") as HTMLTextAreaElement, taskpaneLogElement, cbTriggerRender);
-    setTextAreaContent(textareaAdvanced!, msl_lyWrapperSimple);
-  } catch (err) {
-    taskpaneLog("MsLilyTextArea allocation threw an error. Using default HTMLTextAreaElement(s). Message:" + err)
-  }
+    getElement<HTMLButtonElement>("#button-clearConsole").onclick = function() {
+        taskpaneLogElement.value = "";
+    };
 
+    setTextAreaContent(textareaSimple, msl_lyDefaultCode);
+    setTextAreaContent(textareaAdvanced, msl_lyWrapperSimple);
+    setTextAreaVisibility("textarea-simple"); // sets this one visible, others hidden
 
-  textareaLibrary = document.getElementById("textarea-library") as HTMLTextAreaElement;
-  textareaDocVars = document.getElementById("textarea-docvars") as HTMLTextAreaElement;
-  divButtonRowEditor = document.getElementById("div-button-row-editor") as HTMLDivElement;
-  setTextAreaVisibility("textarea-simple"); // sets this one visible, others hidden
-  selectSize = document.getElementById("select-size") as HTMLSelectElement;
-    selectSize!.selectedIndex = 10; // set to default
-    selectSize!.addEventListener('change', handlerSizeSelection);
-  selectResolution = document.getElementById("select-resolution") as HTMLSelectElement;
-    selectResolution!.selectedIndex = 1; // default = 300dpi
-    selectResolution!.addEventListener('change', handlerButtonRender);
-
-  checkBoxRaggedRight = document.getElementById("checkbox-ragged-right") as HTMLInputElement;
+    selectSize.selectedIndex = 10; // set to default
+    selectSize.addEventListener('change', handlerSizeSelection);
+    selectResolution.selectedIndex = 1; // default = 300dpi
+    selectResolution.addEventListener('change', handlerButtonRender);
     checkBoxRaggedRight.addEventListener('change', handlerCheckBoxRaggedRight);
     checkBoxRaggedRight.checked = true;
-  checkBoxTransparent = document.getElementById("checkbox-transparent") as HTMLInputElement;
     checkBoxTransparent.checked = true;
     checkBoxTransparent.onclick = handlerButtonRender;
-  checkBoxPageAttach = document.getElementById("checkbox-pageAttach") as HTMLInputElement;
     checkBoxPageAttach.checked = false;
-  if(Office.context.requirements.isSetSupported("WordApiDesktop", "1.2") == false) {
-    checkBoxPageAttach.disabled = true;
-    taskpaneLog("page-attach on Word Desktop; not yet on Word for Web.");
-    // TODO: support page-attach by editing OOXML ...
-  }
-
-  checkBoxAutoRender = document.getElementById("checkbox-autoRender") as HTMLInputElement;
     checkBoxAutoRender.checked = true;
     checkBoxAutoRender.onclick = () => msl_AutoRender = checkBoxAutoRender!.checked;
 
-  imgPreviewElement = document.getElementById("img-preview") as HTMLImageElement;
     imgPreviewElement.onload = () => {
-        const scale = (96 / renderBuffer.resolution)*(previewZoom/100); // CSS px per image px, if rendered at 101 dpi
-        imgPreviewElement!.style.width = (imgPreviewElement!.naturalWidth * scale) + 'px';
+            const scale = (96 / renderBuffer.resolution)*(previewZoom/100); // CSS px per image px, if rendered at 101 dpi
+            imgPreviewElement!.style.width = (imgPreviewElement!.naturalWidth * scale) + 'px';
+        }
+
+    buttonPreviewZoomIn.onclick = () => { previewZoom += previewZoomStep;
+      if(previewZoom > previewZoomMax) previewZoom = previewZoomMax;
+      else if (previewZoom < previewZoomMin) previewZoom = previewZoomMin;
+      labelPreviewZoom!.innerText = previewZoom + "%";
+      handlerButtonRender();
     }
 
-  buttonPreviewZoomIn = document.getElementById("button-previewZoomIn") as HTMLButtonElement;
-  buttonPreviewZoomOut = document.getElementById("button-previewZoomOut") as HTMLButtonElement;
-  labelPreviewZoom = document.getElementById("label-previewZoom") as HTMLLabelElement;
-  buttonPreviewZoomIn!.onclick = () => { previewZoom += previewZoomStep;
-    if(previewZoom > previewZoomMax) previewZoom = previewZoomMax;
-    else if (previewZoom < previewZoomMin) previewZoom = previewZoomMin;
-    labelPreviewZoom!.innerText = previewZoom + "%";
-    handlerButtonRender();
-  }
-  buttonPreviewZoomOut!.onclick = () => { previewZoom -= previewZoomStep;
-    if(previewZoom > previewZoomMax) previewZoom = previewZoomMax;
-    else if (previewZoom < previewZoomMin) previewZoom = previewZoomMin;
-    labelPreviewZoom!.innerText = "" + previewZoom + "%";
-    handlerButtonRender();
+    buttonPreviewZoomOut.onclick = () => { previewZoom -= previewZoomStep;
+      if(previewZoom > previewZoomMax) previewZoom = previewZoomMax;
+      else if (previewZoom < previewZoomMin) previewZoom = previewZoomMin;
+      labelPreviewZoom!.innerText = "" + previewZoom + "%";
+      handlerButtonRender();
+    }
+
+  } catch (error) {
+    const caller = "getHTMLElementHandles()";
+    taskpaneLog(caller + ": failed. Caught error while initializing elements.");
+    logError(caller, error);
+    return;
   }
 
-  // Document Event Handlers
-  Office.context.document.addHandlerAsync(Office.EventType.DocumentSelectionChanged, handlerEventSelectionChange, function (result) {
-        /*if (result.status === Office.AsyncResultStatus.Succeeded) {
-            taskpaneLog("Successfully registered selection event listener.");
-        } else {*/
-      if(result.error?.message) {
-        taskpaneLog("Error registering selection event listener: " + result.error?.message);
+  try { // set up document-level event handlers
+    Office.context.document.addHandlerAsync(Office.EventType.DocumentSelectionChanged, handlerEventSelectionChange,
+      (registrationResult) => {
+        if(registrationResult.status === Office.AsyncResultStatus.Failed) {
+          const caller = "getHTMLElementHandles()";
+          taskpaneLog(caller + ": failed. Error registering selection event listener: " + registrationResult.error?.message);
+          logError(caller, registrationResult.error?.message);
+          return;
+        }
+      });
+
+    document.addEventListener("keypress", (event: KeyboardEvent) => {
+      var handled = false;
+      if(event.ctrlKey == true) {
+        switch(event.code) {
+
+          case "KeyR":
+            // taskpaneLog("Caught Ctrl+R: calling render.");
+            handlerButtonRender();
+            handled = true;
+            break;
+          
+          case "KeyI":
+            // taskpaneLog("Caught Ctrl+I: calling insert.");
+            handlerButtonInsert();
+            handled = true;
+            break;
+          
+          case "KeyT":
+            // taskpaneLog("Caught Ctrl+T: calling reset.");
+            handlerButtonReset();
+            handled = true;
+            break;
+
+          case "KeyP":
+            // taskpaneLog("Caught Ctrl+P: calling replace.");
+            handlerButtonReplace();
+            handled = true;
+            break;
+
+          default:
+            break;
+        }
       }
-        //}
+      
+      if(handled) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+
     });
+
+  } catch (error) {
+    const caller = "getHTMLElementHandles()";
+    taskpaneLog(caller + ": failed. Caught error while initializing document-level handlers.");
+    logError(caller, error);
+    return;
+  }     
   
  /* window.addEventListener("beforeUnload", () => {
     // load countActiveTaskpanes from localbrowser.storage
@@ -361,46 +408,7 @@ async function getHTMLElementHandles(): Promise<void> {
       localStorage.setItem(pKey+"FileOne", foo);
     } */
 
-  document.addEventListener("keypress", (event: KeyboardEvent) => {
-    var handled = false;
-    if(event.ctrlKey == true) {
-      switch(event.code) {
-
-        case "KeyR":
-          // taskpaneLog("Caught Ctrl+R: calling render.");
-          handlerButtonRender();
-          handled = true;
-          break;
-        
-        case "KeyI":
-          // taskpaneLog("Caught Ctrl+I: calling insert.");
-          handlerButtonInsert();
-          handled = true;
-          break;
-        
-        case "KeyT":
-          // taskpaneLog("Caught Ctrl+T: calling reset.");
-          handlerButtonReset();
-          handled = true;
-          break;
-
-        case "KeyP":
-          // taskpaneLog("Caught Ctrl+P: calling replace.");
-          handlerButtonReplace();
-          handled = true;
-          break;
-
-        default:
-          break;
-      }
-    }
-    
-    if(handled) {
-      event.preventDefault();
-      event.stopPropagation();
-    }
-
-  });
+  
   /*textareaSimple.addEventListener("keyup", (event: KeyboardEvent) => {
     taskpaneLog("Ctrl/Key/Code = " + event.ctrlKey + "/" + event.key + "/" + event.code);
   });*/
@@ -1469,7 +1477,7 @@ async function requestData(imgUID : string, timeout : number = 500) : Promise<bo
 /** if user selected MsLily image, return UID; else return null. If newUID is provided, assign that to selected image and return UID.  */
 async function getSelectedImageUID(context : Word.RequestContext, newUID : string = "") : Promise<string|null> {
   
-  taskpaneLog("getSelectedImageUID() starts");
+  // taskpaneLog("getSelectedImageUID() starts");
   const sel = context.document.getSelection();
   var countShapes : number = 0;
   var imgUID : string = "";
@@ -1498,7 +1506,7 @@ async function getSelectedImageUID(context : Word.RequestContext, newUID : strin
         }
 
         imgUID = shapes.items[0].altTextDescription;
-        taskpaneLog("getSelectedImageUID(): altTextDescription = " + imgUID);
+        // taskpaneLog("getSelectedImageUID(): altTextDescription = " + imgUID);
 
       }
     } catch (error) {
@@ -1522,7 +1530,7 @@ async function getSelectedImageUID(context : Word.RequestContext, newUID : strin
         }
 
         imgUID = pics.items[0].altTextDescription;
-        taskpaneLog("getSelectedImageUID(): altTextDescription = " + imgUID);
+        // taskpaneLog("getSelectedImageUID(): altTextDescription = " + imgUID);
       }
     } catch (error) {
       const caller = "getSelectedImageUID()";
@@ -1532,7 +1540,7 @@ async function getSelectedImageUID(context : Word.RequestContext, newUID : strin
     }      
   }
 
-  taskpaneLog("getSelectedImageUID() ends");
+  // taskpaneLog("getSelectedImageUID() ends");
 
   if(isMsLilyUID(imgUID))
     return imgUID; // not a valid MsLily image. Ignore it.
@@ -1547,7 +1555,7 @@ async function getSelectedImageUID(context : Word.RequestContext, newUID : strin
 */
 async function handlerEventSelectionChange(eventArgs: Office.DocumentSelectionChangedEventArgs) : Promise<void> {
   
-  taskpaneLog("handlerEventSelectionChange() starts");
+  // taskpaneLog("handlerEventSelectionChange() starts");
 
   // .catch() at bottom
   let success : boolean | undefined = await Word.run(async (context) => {
@@ -1559,7 +1567,7 @@ async function handlerEventSelectionChange(eventArgs: Office.DocumentSelectionCh
       //option 1: we have the code already, stored in doc XML:
       const node = await msl_XMLPartMgr!.getByID(imgUID);
       if(!node.isNullObject) {
-        taskpaneLog("handlerEventSelectionChange() found MsLily image metadata.");
+        // taskpaneLog("handlerEventSelectionChange() found MsLily image metadata.");
 
         setTextAreaContent(textareaSimple!, node.codeSimple ?? "");
         setTextAreaContent(textareaAdvanced!, node.codeAdvanced ?? "");
@@ -1601,13 +1609,11 @@ async function handlerEventSelectionChange(eventArgs: Office.DocumentSelectionCh
   }); // end Word.run()
 
   if(success) {
-    taskpaneLog("handlerEventSelectionChange() ends [success = true]");
+    // taskpaneLog("handlerEventSelectionChange() ends [success = true]");
     buttonReplace!.disabled = false;
-    msLilyImageSelected = true;
   } else {
-    taskpaneLog("handlerEventSelectionChange() ends [success = false]");
+    // taskpaneLog("handlerEventSelectionChange() ends [success = false]");
     buttonReplace!.disabled = true;
-    msLilyImageSelected = false;
   }
 }
 
@@ -1764,8 +1770,6 @@ Office.onReady(async (info) => {
     console.error("taskpaneLogElement not found. Console logging only.");
   }
 
-  taskpaneLog("MsLily startup begins.\n");
-
   // XML Part access
   msl_XMLPartMgr = new MsLilyXMLPartManager(msl_XMLURI, /* msl_nsmap, */ taskpaneLogElement);
   if(!msl_XMLPartMgr) {
@@ -1825,7 +1829,7 @@ Office.onReady(async (info) => {
 
   msl_AutoRender = true;
 
-  taskpaneLog("\nMsLily startup ends!\n");
+  taskpaneLog("\nMsLily startup success!\n");
 
 });
 

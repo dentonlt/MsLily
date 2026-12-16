@@ -322,7 +322,7 @@ export default class MsLilyXMLPartManager {
         const XPathString = `count(//wp:docPr[@descr='${id}' and not(ancestor::mc:Fallback)])`; // careful/warning: XPATH does not escape characters ...
         const count = d.evaluate(XPathString, d, NSResolver, XPathResult.NUMBER_TYPE, null).numberValue;
 
-        // this.taskpaneLog("found " + count + " images have " + id);
+        this.taskpaneLog("MsLilyXMLPartManager::countDuplicates(): " + count + " images with id " + id);
         // this.taskpaneLog("MsLilyXMLPartManager::countDuplicates() ends");
         return count;
       });
