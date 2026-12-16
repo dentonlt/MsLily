@@ -97,6 +97,9 @@ var buttonPreviewZoomOut : HTMLButtonElement;
 var headingConsole : HTMLDivElement;
 var wrapperConsole : HTMLDivElement;
 var headingIconConsole : HTMLDivElement;
+var headingPreview : HTMLDivElement;
+var buttonRowPreview : HTMLDivElement;
+var headingIconPreview : HTMLDivElement;
 
 //// flags, settings, objects
 var logVerbosity : any = 0;
@@ -221,6 +224,10 @@ async function initHTMLElements(info : any): Promise<void> {
     headingConsole = getElement<HTMLDivElement>("#heading-console");
     wrapperConsole = getElement<HTMLDivElement>("#wrapper-console");
     headingIconConsole = getElement<HTMLDivElement>("#heading-icon-console");
+    headingPreview = getElement<HTMLDivElement>("#heading-img-preview");    
+    buttonRowPreview = getElement<HTMLDivElement>("#div-button-row-img-preview");
+    headingIconPreview = getElement<HTMLDivElement>("#heading-icon-img-preview");
+    
   } catch (error) {
     const caller = "initHTMLElements()";
     taskpaneLog(caller + ": failed. Caught error from getElement().");
@@ -254,6 +261,16 @@ async function initHTMLElements(info : any): Promise<void> {
       } else {
         wrapperConsole.style.display = "block";
         headingIconConsole.textContent = "-";
+      }
+    }
+
+    headingPreview.onclick = function() {
+      if (window.getComputedStyle(buttonRowPreview).display === "block") {
+        buttonRowPreview.style.display = "none";
+        headingIconPreview.textContent = "+";
+      } else {
+        buttonRowPreview.style.display = "block";
+        headingIconPreview.textContent = "-";
       }
     }
 

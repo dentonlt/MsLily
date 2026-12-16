@@ -67,7 +67,7 @@ div#div-img-preview {
   box-sizing: border-box;
   min-width: 100%;
   min-height: 100px;
-  margin: 10px 0px 0px 0px;
+  margin: 0px;
   padding: 10px;
   overflow: auto;
   border: 1px solid grey;
@@ -87,8 +87,11 @@ div#div-checkbox-row-editor, div#div-button-row-img-preview {
 
 div#div-button-row-img-preview, div#div-button-row-console {
   display: block;
-  margin: 5px 0px;
-  padding: 0px 5px;
+  margin: 5px -5px;
+}
+
+div#div-button-row-img-preview {
+  display: none;
 }
 
 input[type="checkbox"] {
