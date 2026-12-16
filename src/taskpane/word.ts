@@ -76,28 +76,29 @@ declare global {
 }
 
 //// HTML elements
-var taskpaneLogElement: HTMLTextAreaElement;
-var textareaSimple: MsLilyTextArea;
-var textareaAdvanced: MsLilyTextArea;
-var textareaLibrary: HTMLTextAreaElement;
-var textareaDocVars: HTMLTextAreaElement;
-var divButtonRowEditor: HTMLDivElement  ;
-var selectSize: HTMLSelectElement;
-var selectResolution: HTMLSelectElement;
-var checkBoxRaggedRight: HTMLInputElement;
-var checkBoxTransparent: HTMLInputElement;
-var checkBoxPageAttach: HTMLInputElement;
-var checkBoxAutoRender: HTMLInputElement;
-var imgPreviewElement: HTMLImageElement;
-var labelPreviewZoom: HTMLLabelElement;
-var buttonRender: HTMLButtonElement;
-var buttonInsert: HTMLButtonElement;
-var buttonReplace: HTMLButtonElement;
-var buttonPreviewZoomIn: HTMLButtonElement;
-var buttonPreviewZoomOut: HTMLButtonElement;
+var taskpaneLogElement : HTMLTextAreaElement;
+var textareaSimple : MsLilyTextArea;
+var textareaAdvanced : MsLilyTextArea;
+var textareaLibrary : HTMLTextAreaElement;
+var textareaDocVars : HTMLTextAreaElement;
+var divButtonRowEditor : HTMLDivElement  ;
+var selectSize : HTMLSelectElement;
+var selectResolution : HTMLSelectElement;
+var checkBoxRaggedRight : HTMLInputElement;
+var checkBoxTransparent : HTMLInputElement;
+var checkBoxPageAttach : HTMLInputElement;
+var checkBoxAutoRender : HTMLInputElement;
+var imgPreviewElement : HTMLImageElement;
+var labelPreviewZoom : HTMLLabelElement;
+var buttonRender : HTMLButtonElement;
+var buttonInsert : HTMLButtonElement;
+var buttonReplace : HTMLButtonElement;
+var buttonPreviewZoomIn : HTMLButtonElement;
+var buttonPreviewZoomOut : HTMLButtonElement;
 
 // flags, settings
-var logVerbosity: any = 0;
+var logVerbosity : any = 0;
+var msl_taskpaneWidth : number = 480;
 
 //// BUFFERS
 
@@ -179,7 +180,7 @@ var msl_AutoRender = false;
 // MARK: SUPPORT, UI
 ///////////
 
-/** jig to find & validate element; throws on error. Helper for getHTMLElementHandles() */
+/** jig to find & validate element; throws on error. Helper for initHTMLElements() */
 function getElement<T extends HTMLElement>(selector : string) : T {
   const el = document.querySelector<T>(selector); // returns null or matching elsements
   if(!el)
@@ -188,7 +189,7 @@ function getElement<T extends HTMLElement>(selector : string) : T {
 } 
 
 /** support for OnReady(). Finds & initializes HTML elements */ 
-async function getHTMLElementHandles(): Promise<void> {
+async function initHTMLElements(): Promise<void> {
 
   apiToken = window.API_TOKEN; // get API token from HTML ...
 
@@ -214,7 +215,7 @@ async function getHTMLElementHandles(): Promise<void> {
     buttonPreviewZoomOut = getElement<HTMLButtonElement>("#button-previewZoomOut");
     labelPreviewZoom = getElement<HTMLLabelElement>("#label-previewZoom");
   } catch (error) {
-    const caller = "getHTMLElementHandles()";
+    const caller = "initHTMLElements()";
     taskpaneLog(caller + ": failed. Caught error from getElement().");
     logError(caller, error);
     return;
@@ -283,7 +284,7 @@ async function getHTMLElementHandles(): Promise<void> {
     }
 
   } catch (error) {
-    const caller = "getHTMLElementHandles()";
+    const caller = "initHTMLElements()";
     taskpaneLog(caller + ": failed. Caught error while initializing elements.");
     logError(caller, error);
     return;
@@ -293,7 +294,7 @@ async function getHTMLElementHandles(): Promise<void> {
     Office.context.document.addHandlerAsync(Office.EventType.DocumentSelectionChanged, handlerEventSelectionChange,
       (registrationResult) => {
         if(registrationResult.status === Office.AsyncResultStatus.Failed) {
-          const caller = "getHTMLElementHandles()";
+          const caller = "initHTMLElements()";
           taskpaneLog(caller + ": failed. Error registering selection event listener: " + registrationResult.error?.message);
           logError(caller, registrationResult.error?.message);
           return;
@@ -342,7 +343,7 @@ async function getHTMLElementHandles(): Promise<void> {
     });
 
   } catch (error) {
-    const caller = "getHTMLElementHandles()";
+    const caller = "initHTMLElements()";
     taskpaneLog(caller + ": failed. Caught error while initializing document-level handlers.");
     logError(caller, error);
     return;
@@ -524,13 +525,12 @@ function setTaskpaneWidth() : void {
   // Check if the host application supports TaskPaneApi 1.1
   if (Office.context.requirements.isSetSupported('TaskPaneApi', '1.1')) {
     try {
-      const targetWidth = 480; // Width in pixels
-      Office.extensionLifeCycle.taskpane.setWidth(targetWidth);
+      Office.extensionLifeCycle.taskpane.setWidth(msl_taskpaneWidth);
     } catch (error) {
-      console.error('Caught error when setting taskpane width:', error);
+      console.error('setTaskpaneWidth(): failed. Caught error when setting taskpane width:', error);
     }
   } else {
-    console.warn('Cannot set taskpane width - TaskPaneApi 1.1 not supported.');
+    console.warn('setTaskpaneWidth(): Cannot set taskpane width - TaskPaneApi 1.1 not supported.');
   }
 }
 
@@ -1788,15 +1788,16 @@ Office.onReady(async (info) => {
   msl_BroadcastMgr.setIncomingResponseHandler(handleIncomingResponse);
   msl_BroadcastMgr.setIncomingRequestHandler(handleIncomingRequest);
 
-  // get access to HTML elements, set up pane
+  // find & init HTML elements in our taskpane
   try {
-    await getHTMLElementHandles();
+    await initHTMLElements();
   } catch (error) {
     const caller = "Office.onReady()";
-    taskpaneLog(caller + ": failed - caught error in getHTMLElementHandles().");
+    taskpaneLog(caller + ": failed - caught error in initHTMLElements().");
     logError(caller, error);
     return false;
   }
+
   setTaskpaneWidth();
 
   // do things for "running in a browser ..."
