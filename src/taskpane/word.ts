@@ -271,11 +271,11 @@ async function initHTMLElements(info : any): Promise<void> {
     checkBoxTransparent.onclick = handlerButtonRender;
     checkBoxPageAttach.checked = false;
     checkBoxAutoRender.checked = true;
-    checkBoxAutoRender.onclick = () => msl_AutoRender = checkBoxAutoRender!.checked;
+    checkBoxAutoRender.onclick = () => msl_AutoRender = checkBoxAutoRender.checked;
 
     imgPreviewElement.onload = () => {
             const scale = (96 / renderBuffer.resolution)*(previewZoom/100); // CSS px per image px, if rendered at 101 dpi
-            imgPreviewElement!.style.width = (imgPreviewElement!.naturalWidth * scale) + 'px';
+            imgPreviewElement!.style.width = (imgPreviewElement.naturalWidth * scale) + 'px';
         }
 
     buttonPreviewZoomIn.onclick = () => { previewZoom += previewZoomStep;
@@ -601,8 +601,8 @@ async function setTextAreaVisibility(visibleArea: string = "textarea-simple") : 
 
   // taskpaneLog("setTextAreaVisibility(): displaying " + visibleArea);
 
-  const tas = textareaSimple!.getTextArea();
-  const taa = textareaAdvanced!.getTextArea();
+  const tas = textareaSimple.getTextArea();
+  const taa = textareaAdvanced.getTextArea();
   if(tas) tas.style.display = (visibleArea == "textarea-simple") ? "block" : "none";
   if(taa) taa.style.display = (visibleArea == "textarea-advanced") ? "block" : "none";
   textareaLibrary!.style.display = (visibleArea == "textarea-library") ? "block" : "none";
@@ -650,8 +650,8 @@ async function pushEditorsToXML(uid : string) : Promise<void> {
     await Word.run(async (context) => {
       await msl_XMLPartMgr.add(<MsLilyXMLPartNode>{
         id : uid,
-        codeSimple : textareaSimple!.getValue(),
-        codeAdvanced : textareaAdvanced!.getValue(),
+        codeSimple : textareaSimple.getValue(),
+        codeAdvanced : textareaAdvanced.getValue(),
         namespace : msl_XMLURI,
         });
     });
@@ -842,9 +842,9 @@ async function handlerSizeSelection(event : Event) : Promise<void> {
   taskpaneLog(`selectSize value: ${selectedValue}`, {tee: true});
 
   // need to edit the staff-size line in textareaAdvanced ...
-  const origCode = textareaAdvanced!.getValue();
+  const origCode = textareaAdvanced.getValue();
   const newCode = origCode.replace(/#\(\s*set-global-staff-size\s*\d*\s*\)/, "#(set-global-staff-size " + selectedValue + ")");
-  setTextAreaContent(textareaAdvanced!, newCode);
+  setTextAreaContent(textareaAdvanced, newCode);
 
   // re-render ...
   try {
@@ -860,7 +860,7 @@ async function handlerSizeSelection(event : Event) : Promise<void> {
 async function handlerCheckBoxRaggedRight(event : Event) : Promise<void> {
   const checked = checkBoxRaggedRight!.checked ? "t" : "f";
 
-  const origCode = textareaAdvanced!.getValue();
+  const origCode = textareaAdvanced.getValue();
 
   var reRender = false;
   
@@ -868,7 +868,7 @@ async function handlerCheckBoxRaggedRight(event : Event) : Promise<void> {
   const matchesRaggedRight = origCode.match(/ragged-right\s*=\s*##./);
   if(matchesRaggedRight) {
     const newCode = origCode.replace(/ragged-right\s*=\s*##./, "ragged-right = ##" + checked);
-    setTextAreaContent(textareaAdvanced!, newCode);
+    setTextAreaContent(textareaAdvanced, newCode);
     reRender = true;
   } else {
 
@@ -876,7 +876,7 @@ async function handlerCheckBoxRaggedRight(event : Event) : Promise<void> {
     const matchesLayout = origCode.match(/\\layout\s*{/);
     if(matchesLayout) {
       const newCode = origCode.replace(/\\layout\s*{/, "\\layout {\nragged-right = ##" + checked);
-      setTextAreaContent(textareaAdvanced!, newCode);
+      setTextAreaContent(textareaAdvanced, newCode);
       reRender = true;
     } else {
       taskpaneLog("handlerCheckBoxRaggedRight() caught click, but cannot find \layout section to place ragged-right. Ignoring.");
@@ -915,8 +915,8 @@ async function handlerTabs(event: Event): Promise<void> {
 // reset the editor content
 function handlerButtonReset() : void {
   // taskpaneLog("handlerReset() runs");
-  setTextAreaContent(textareaSimple!, msl_lyDefaultCode);
-  setTextAreaContent(textareaAdvanced!, msl_lyWrapperSimple);
+  setTextAreaContent(textareaSimple, msl_lyDefaultCode);
+  setTextAreaContent(textareaAdvanced, msl_lyWrapperSimple);
 }
 
 /** this is called by the MsLilyTextEditor widgets when user makes edits... */
@@ -951,16 +951,13 @@ async function handlerButtonRender() : Promise<void> {
   var imgEl, codeSimpleSnapshot, codeAdvancedSnapshot;
   try {
     // capture now - before user makes changes:
-    codeSimpleSnapshot = textareaSimple!.getValue();
-    codeAdvancedSnapshot = textareaAdvanced!.getValue();
+    codeSimpleSnapshot = textareaSimple.getValue();
+    codeAdvancedSnapshot = textareaAdvanced.getValue();
     await adjustRenderSize(); // update render size according to selectSize combobox
     await adjustLineWidth(); // either ragged-right, or width of current line of Word text ...
     renderBuffer.resolution = Number(selectResolution.value);
     var addedFlags = "-dresolution=" + renderBuffer.resolution;
     addedFlags += checkBoxTransparent.checked ? " -dpixmap-format=pngalpha" : "";
-
-    imgEl = getElement<HTMLImageElement>("img-preview");
-
   } catch (error) {
     const caller = "handlerButtonRender()";
     taskpaneLog(caller + ": failed - caught error awaiting during init.");
@@ -998,21 +995,21 @@ async function handlerButtonRender() : Promise<void> {
 
     if (!response.img) {
       taskpaneLog("Render failed. lilypond says:\n" + response.message, {tee: true});
-      textareaSimple!.getTextArea()!.style.borderColor = "red";
-      textareaSimple!.getTextArea()!.style.outline = "none"; // override browser border style
+      textareaSimple.getTextArea()!.style.borderColor = "red";
+      textareaSimple.getTextArea()!.style.outline = "none"; // override browser border style
 
     } else {
       taskpaneLog("Render success!", {tee:true});
-      textareaSimple!.getTextArea()!.style.borderColor = "black";
-      textareaSimple!.getTextArea()!.style.outline = ""; // let browser manage border style
+      textareaSimple.getTextArea()!.style.borderColor = "black";
+      textareaSimple.getTextArea()!.style.outline = ""; // let browser manage border style
 
       // copy image into taskpane previewer
       if (!imgEl) {
         taskpaneLog('handlerButtonRender(): Error finding image element - cannot preview', {tee: true});
       }
       else {
-        imgEl.src = "";
-        imgEl.src = `data:image/png;base64,${response.img}`;
+        imgPreviewElement.src = "";
+        imgPreviewElement.src = `data:image/png;base64,${response.img}`;
       }
     }
 
@@ -1026,7 +1023,7 @@ async function handlerButtonRender() : Promise<void> {
   else {
     taskpaneLog('Server returned a failure response (' + typeof(response) + ")'" , {tee: true});
     if(imgEl)
-      imgEl.src = "";
+      imgPreviewElement.src = "";
   }
 
   buttonRender!.disabled = false;
@@ -1181,8 +1178,8 @@ async function handlerButtonInsert(): Promise<void> {
 
   // if we have no preview image ... or, if the preview image is stale, replace it.
   if ((renderBuffer.img == "")
-    ||(renderBuffer.codeAdvanced != textareaAdvanced!.getValue())
-    ||(renderBuffer.codeSimple != textareaSimple!.getValue())) {
+    ||(renderBuffer.codeAdvanced != textareaAdvanced.getValue())
+    ||(renderBuffer.codeSimple != textareaSimple.getValue())) {
     try {
       await handlerButtonRender();
     } catch (error) {
@@ -1459,8 +1456,8 @@ async function handleIncomingRequest(data : MsLilyBroadcastDataRequest) : Promis
 async function handleIncomingResponse(data : MsLilyBroadcastDataResponse) : Promise<void> {
   const node = <MsLilyXMLPartNode>(data.dat1); // read incoming data ...
 
-  setTextAreaContent(textareaSimple!, node.codeSimple ?? "");
-  setTextAreaContent(textareaAdvanced!, node.codeAdvanced ?? "");
+  setTextAreaContent(textareaSimple, node.codeSimple ?? "");
+  setTextAreaContent(textareaAdvanced, node.codeAdvanced ?? "");
 
   const newUID = getNewImageTag(); // now, assign a new UID ...
   try {
@@ -1626,8 +1623,8 @@ async function handlerEventSelectionChange(eventArgs: Office.DocumentSelectionCh
       if(!node.isNullObject) {
         // taskpaneLog("handlerEventSelectionChange() found MsLily image metadata.");
 
-        setTextAreaContent(textareaSimple!, node.codeSimple ?? "");
-        setTextAreaContent(textareaAdvanced!, node.codeAdvanced ?? "");
+        setTextAreaContent(textareaSimple, node.codeSimple ?? "");
+        setTextAreaContent(textareaAdvanced, node.codeAdvanced ?? "");
         return true;
 
       } else {
@@ -1695,19 +1692,19 @@ async function handlerEventSelectionChange(eventArgs: Office.DocumentSelectionCh
 async function adjustRenderSize() : Promise<void>  {
 
   try {
-    const origAdvText = textareaAdvanced!.getValue();
+    const origAdvText = textareaAdvanced.getValue();
     const matches = origAdvText.match("set-global-staff-size\\s*\\d+");
     if(matches) {
       const replacementText = "set-global-staff-size " + selectSize!.value;
       const newText = 
         origAdvText.replace(/set-global-staff-size\s*\d+/, replacementText);
-      setTextAreaContent(textareaAdvanced!, newText);
+      setTextAreaContent(textareaAdvanced, newText);
     } else {
       // need to insert a set-global-staff-size ...
       // insert it just before \score
       const replacementText = "#(set-global-staff-size " + selectSize!.value + ")\n\n\\score";
       const newText = origAdvText.replace(/\\score/, replacementText);
-      setTextAreaContent(textareaAdvanced!, newText);
+      setTextAreaContent(textareaAdvanced, newText);
     }
   } catch (error) {
     const caller = "adjustRenderSize()";
@@ -1728,7 +1725,7 @@ async function adjustLineWidth(): Promise<void>  {
 
   try {
     if(!Office.context.requirements.isSetSupported("WordApiDesktop", "1.3")) {
-      taskpaneLog("adjustLineWidth(): WordApiDesktop 1.3 not supported. Image width must be manually set (A4 default width ~ 159mm).");
+      taskpaneLog("adjustLineWidth(): WordApiDesktop 1.3 not supported. Image width must be manually set (A4 default width ~ 159mm).", {tee : true});
       return;
     }
   } catch (error) {
@@ -1739,7 +1736,7 @@ async function adjustLineWidth(): Promise<void>  {
   }
 
   try {
-    const origAdvText = textareaAdvanced!.getValue();
+    const origAdvText = textareaAdvanced.getValue();
     const matches = origAdvText.match(new RegExp("^"+msl_PlaceholderDynamicLineWidth, "m"));
 
     if(matches) {
@@ -1781,8 +1778,8 @@ async function adjustLineWidth(): Promise<void>  {
 */ 
 function getCode(): string | null {
   try {
-    let code: string = textareaAdvanced!.getValue() ?? "";
-    code = code.replace(msl_PlaceholderSimpleCode, textareaSimple!.getValue() + "\n");
+    let code: string = textareaAdvanced.getValue() ?? "";
+    code = code.replace(msl_PlaceholderSimpleCode, textareaSimple.getValue() + "\n");
     return code;
   } catch (error) {
     const caller = "getCode()";
