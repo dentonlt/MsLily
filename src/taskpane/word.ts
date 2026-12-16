@@ -652,6 +652,7 @@ async function pushEditorsToXML(uid : string) : Promise<void> {
         id : uid,
         codeSimple : textareaSimple!.getValue(),
         codeAdvanced : textareaAdvanced!.getValue(),
+        namespace : msl_XMLURI,
         });
     });
   } catch (error) {

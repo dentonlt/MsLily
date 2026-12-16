@@ -60,7 +60,15 @@ export default class MsLilyXMLPartManager {
       '"': '&quot;',
       "'": '&apos;'
     };
-    text = text.replace(/[&<>"']/g, (matchedChar) => encodingMap[matchedChar]);
+
+    try {
+      text = text.replace(/[&<>"']/g, (matchedChar) => encodingMap[matchedChar]);
+    } catch (error) {
+      const caller = "escapeStringToXML()";
+      this.taskpaneLog("MsLilyXMLPartManager::" + caller + ": failed - caught error in text.replace().");
+      this.logError("MsLilyXMLPartManager::" + caller + "() failed: ", error);
+      return "";
+    }
     // this.taskpaneLog("MsLilyXMLPartMgr::escapeStringToXML() returns {" + text + "}")
     return text;
   }
@@ -211,11 +219,12 @@ export default class MsLilyXMLPartManager {
           "<entry xmlns='" + this.namespace + "' id='" + node.id + "'>" +
           "<codeSimple>" + this.escapeStringToXML(node.codeSimple ?? "") + "</codeSimple>" +
           "<codeAdvanced>" + this.escapeStringToXML(node.codeAdvanced ?? "") + "</codeAdvanced>" +
-          "</entry>";
+          "</entry>"; 
 
         const part = context.document.customXmlParts // check for existing customXMLPart
           .getByNamespace(this.namespace)
           .getOnlyItemOrNullObject();
+        part.load("isNullObject");
         await context.sync();
 
         if (part.isNullObject) { // start a new custom part, append our data
@@ -224,7 +233,7 @@ export default class MsLilyXMLPartManager {
           await context.sync();
         } else { // append to existing custom part
           this.taskpaneLog("MsLilyXMLPartManager::add(): Appending to existing CustomXMLPart. ns = " + this.namespace);
-          part.insertElement("/base:entries", XMLItem, { base : this.namespace }, 0);
+          part.insertElement("/base:entries", XMLItem, { base : this.namespace });
           await context.sync();
         } 
       }); // end Word.run()
