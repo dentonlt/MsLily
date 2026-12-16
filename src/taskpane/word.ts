@@ -15,7 +15,7 @@ import MsLilyTextArea from './MsLilyTextArea';
 // MARK: TYPES & CONST
 //////
 
-// interfaces
+// Interfaces
 
 interface POSTData {
   code: string;
@@ -64,7 +64,7 @@ interface RenderBuffer {
   shapeOptions : ShapeOptions;
 }
 
-//// API Token
+//// API Token Management
 var apiToken : string = ""
 
 declare global {
@@ -74,6 +74,7 @@ declare global {
 }
 
 //// HTML elements
+
 var taskpaneLogElement : HTMLTextAreaElement;
 var textareaSimple : MsLilyTextArea;
 var textareaAdvanced : MsLilyTextArea;
@@ -93,11 +94,23 @@ var buttonInsert : HTMLButtonElement;
 var buttonReplace : HTMLButtonElement;
 var buttonPreviewZoomIn : HTMLButtonElement;
 var buttonPreviewZoomOut : HTMLButtonElement;
+var headingConsole : HTMLDivElement;
+var wrapperConsole : HTMLDivElement;
+var headingIconConsole : HTMLDivElement;
 
-// flags, settings
+//// flags, settings, objects
 var logVerbosity : any = 0;
 var msl_taskpaneWidth : number = 480;
-var msl_AutoRender = true;
+var msl_AutoRender = false; // off at startup (pre-init); Office.onReady() sets to true after init
+var renderResolution = 300;
+var previewZoom = 100;
+var previewZoomMax = 250;
+var previewZoomMin = 50;
+var previewZoomStep = 10;
+
+var msl_XMLPartMgr : MsLilyXMLPartManager; // initialised in OnReady()
+var msl_BroadcastMgr : MsLilyBroadcastManager; // initialised in OnReady()
+
 
 //// BUFFERS
 
@@ -113,12 +126,7 @@ var renderBuffer = <RenderBuffer>{
   }
 };
 
-var renderResolution = 300;
-
-var previewZoom = 100;
-var previewZoomMax = 250;
-var previewZoomMin = 50;
-var previewZoomStep = 10;
+//// Constants
 
 const msl_lyDefaultCode =
 `% Type lilypond text here.
@@ -167,8 +175,6 @@ const msl_StorageKeyCountTaskpanes = msl_StorageKey+"CountTaskpanes";
 
 // XML Part Management
 const msl_XMLURI = "urn:mslily:imageMetaData";
-var msl_XMLPartMgr : MsLilyXMLPartManager; // initialised in OnReady()
-var msl_BroadcastMgr : MsLilyBroadcastManager; // initialised in OnReady()
 
 // BroadcastChannel Management
 const msl_panelID = crypto.randomUUID();
@@ -212,11 +218,14 @@ async function initHTMLElements(info : any): Promise<void> {
     buttonPreviewZoomIn = getElement<HTMLButtonElement>("#button-previewZoomIn");
     buttonPreviewZoomOut = getElement<HTMLButtonElement>("#button-previewZoomOut");
     labelPreviewZoom = getElement<HTMLLabelElement>("#label-previewZoom");
+    headingConsole = getElement<HTMLDivElement>("#heading-console");
+    wrapperConsole = getElement<HTMLDivElement>("#wrapper-console");
+    headingIconConsole = getElement<HTMLDivElement>("#heading-icon-console");
   } catch (error) {
     const caller = "initHTMLElements()";
     taskpaneLog(caller + ": failed. Caught error from getElement().");
     logError(caller, error);
-    return;
+    throw error;
   }
 
   try { // elements: attach handlers, initalize values, etc.
@@ -237,6 +246,16 @@ async function initHTMLElements(info : any): Promise<void> {
     getElement<HTMLButtonElement>("#button-clearConsole").onclick = function() {
         taskpaneLogElement.value = "";
     };
+
+    headingConsole.onclick = function() {
+      if (window.getComputedStyle(wrapperConsole).display === "block") {
+        wrapperConsole.style.display = "none";
+        headingIconConsole.textContent = "+";
+      } else {
+        wrapperConsole.style.display = "block";
+        headingIconConsole.textContent = "-";
+      }
+    }
 
     setTextAreaContent(textareaSimple, msl_lyDefaultCode);
     setTextAreaContent(textareaAdvanced, msl_lyWrapperSimple);
@@ -282,13 +301,12 @@ async function initHTMLElements(info : any): Promise<void> {
       taskpaneLog("page-attach and replace work on Word Desktop; not yet on Word for Web.");
     }
 
-    // do things for "running in a browser ..."
     if (info.host != Office.HostType.Word) {
       taskpaneLog("Running in bare browser. This won't work nicely.", {tee : true});
       buttonInsert.style.display = "none";
     }
 
-    // if this is the development build ... do dev things
+    // Dev things
     if (process.env.NODE_ENV === "development") {
       taskpaneLog("\n" + navigator.userAgent);    
       // taskpaneLog("apiToken = " + apiToken);
@@ -296,17 +314,13 @@ async function initHTMLElements(info : any): Promise<void> {
       var e = getElement<HTMLButtonElement>("#button-deleteAllXML");
         e.onclick = handlerButtonDeleteAllXML;
         e.style.visibility = "visible";
-
-      e = getElement<HTMLButtonElement>("#button-localBrowserItemsShow");
-        e.onclick = handlerButtonLocalBrowserItemsShow;
-        e.style.visibility = "visible";
     }
 
   } catch (error) {
     const caller = "initHTMLElements()";
     taskpaneLog(caller + ": failed. Caught error while initializing elements.");
     logError(caller, error);
-    return;
+    throw error;
   }
 
   try { // set up document-level event handlers
@@ -316,7 +330,7 @@ async function initHTMLElements(info : any): Promise<void> {
           const caller = "initHTMLElements()";
           taskpaneLog(caller + ": failed. Error registering selection event listener: " + registrationResult.error?.message);
           logError(caller, registrationResult.error?.message);
-          return;
+          throw new Error(caller + " failed because document.addHandlerAsync() failed.");
         }
       });
 
@@ -365,7 +379,7 @@ async function initHTMLElements(info : any): Promise<void> {
     const caller = "initHTMLElements()";
     taskpaneLog(caller + ": failed. Caught error while initializing document-level handlers.");
     logError(caller, error);
-    return;
+    throw error;
   }     
   
  /* window.addEventListener("beforeUnload", () => {
@@ -432,6 +446,7 @@ async function initHTMLElements(info : any): Promise<void> {
   /*textareaSimple.addEventListener("keyup", (event: KeyboardEvent) => {
     taskpaneLog("Ctrl/Key/Code = " + event.ctrlKey + "/" + event.key + "/" + event.code);
   });*/
+
 }
 
 /**
@@ -1324,6 +1339,7 @@ async function handlerButtonDeleteAllXML(): Promise<void> {
 /**
  * peek the browser's copy/paste buffer
 */
+/*
 async function handlerButtonLocalBrowserItemsShow(this: GlobalEventHandlers, ev: PointerEvent) {
   const s = localStorage.getItem(msl_StorageKeyClipboard);
   const buf : RenderBuffer = JSON.parse(s??"");
@@ -1355,7 +1371,7 @@ async function handlerButtonLocalBrowserItemsShow(this: GlobalEventHandlers, ev:
     logError(caller, error);
     return;
   }
-}
+}*/
 
 /** DEBUG/TESTING */
 async function handlerFindDuplicateUIDs(): Promise<void> {
@@ -1403,9 +1419,10 @@ async function handleIncomingRequest(data : MsLilyBroadcastDataRequest) : Promis
   const requestUID = data.uid;
   if(!isMsLilyUID(requestUID))
     return;
+
   taskpaneLog(`handleIncomingRequest(): rec'd request for data.uid=${requestUID}`);
   try { // search for that UID in XML ...
-    await Word.run(async (context) => {
+    await Word.run(async () => {
       const node = await msl_XMLPartMgr.getByID(requestUID);
       if(!node.isNullObject) {
         taskpaneLog("  found, sending response.");
@@ -1427,22 +1444,23 @@ async function handleIncomingRequest(data : MsLilyBroadcastDataRequest) : Promis
   }
 }
 
+/** assign incoming data to the  */
 async function handleIncomingResponse(data : MsLilyBroadcastDataResponse) : Promise<void> {
-  const node = <MsLilyXMLPartNode>(data.dat1); // try to read the incoming data ...
+  const node = <MsLilyXMLPartNode>(data.dat1); // read incoming data ...
 
   setTextAreaContent(textareaSimple!, node.codeSimple ?? "");
   setTextAreaContent(textareaAdvanced!, node.codeAdvanced ?? "");
 
-  const UID = getNewImageTag(); // now, assign a new UID ...
+  const newUID = getNewImageTag(); // now, assign a new UID ...
   try {
     await Word.run(async (context) => { // save/update img  XML entry
-      const imgUID = await getSelectedImageUID(context, UID); // find/select our image ...
-      if(imgUID != UID)
+      const imgUID = await getSelectedImageUID(context, newUID); // find/select our image, assign new UID
+      if(imgUID != newUID)
       {
         taskpaneLog("handleIncomingResponse(): rec'd metadata, but error changing UID of image. Cannot save data.");
         return;
       }
-      await pushEditorsToXML(UID); // save to XML part
+      await pushEditorsToXML(imgUID); // save to XML part
     });
   } catch (error) {
     const caller = "handleIncomingResponse()";
@@ -1812,7 +1830,7 @@ Office.onReady(async (info) => {
   setTaskpaneWidth();
 
   try {   // It would be really weird to fail here - the constructor doesn't throw.
-    msl_XMLPartMgr = new MsLilyXMLPartManager(msl_XMLURI, /* msl_nsmap, */ taskpaneLogElement);
+    msl_XMLPartMgr = new MsLilyXMLPartManager(msl_XMLURI, /* msl_nsmap */, taskpaneLogElement);
   } catch (error) {
     const caller = "getHTMLElementHandles()";
     taskpaneLog(caller + ": failed. Caught error while initializing msl_XMLPartMgr." + error);
@@ -1830,6 +1848,8 @@ Office.onReady(async (info) => {
     logError(caller, error);
     throw new Error(caller + ": failed. Caught error while initializing msl_BroadcastMgr." + error);
   }
+
+  msl_AutoRender = true;
 
   taskpaneLog("\nMsLily startup success!\n");
 
