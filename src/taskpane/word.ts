@@ -99,6 +99,7 @@ var buttonPreviewZoomOut : HTMLButtonElement;
 // flags, settings
 var logVerbosity : any = 0;
 var msl_taskpaneWidth : number = 480;
+var msl_AutoRender = true;
 
 //// BUFFERS
 
@@ -168,14 +169,12 @@ const msl_StorageKeyCountTaskpanes = msl_StorageKey+"CountTaskpanes";
 
 // XML Part Management
 const msl_XMLURI = "urn:mslily:imageMetaData";
-var msl_XMLPartMgr : MsLilyXMLPartManager | null = null; // initialised in OnReady()
-var msl_BroadcastMgr : MsLilyBroadcastManager | null = null; // initialised in OnReady()
+var msl_XMLPartMgr : MsLilyXMLPartManager; // initialised in OnReady()
+var msl_BroadcastMgr : MsLilyBroadcastManager; // initialised in OnReady()
 
 // BroadcastChannel Management
 const msl_panelID = crypto.randomUUID();
 
-// flag for turning on/off auto-rendering
-var msl_AutoRender = false;
 
 // MARK: SUPPORT, UI
 ///////////
@@ -189,12 +188,13 @@ function getElement<T extends HTMLElement>(selector : string) : T {
 } 
 
 /** support for OnReady(). Finds & initializes HTML elements */ 
-async function initHTMLElements(): Promise<void> {
+async function initHTMLElements(info : any): Promise<void> {
 
   apiToken = window.API_TOKEN; // get API token from HTML ...
 
   var buildtag : any;
   try {  // fetch elements
+    taskpaneLogElement = getElement<HTMLTextAreaElement>("#output-text");
     buildtag = getElement<HTMLDivElement>("#buildtag");
     buttonRender = getElement<HTMLButtonElement>("#button-render");
     buttonInsert = getElement<HTMLButtonElement>("#button-insert");
@@ -227,14 +227,6 @@ async function initHTMLElements(): Promise<void> {
 
     buttonRender.onclick = handlerButtonRender;
     buttonInsert.onclick = handlerButtonInsert;
-
-    if(Office.context.requirements.isSetSupported("WordApiDesktop", "1.2")) {
-      buttonReplace!.onclick = handlerButtonReplace;
-    } else {
-      buttonReplace.hidden = true;
-      checkBoxPageAttach.disabled = true;
-      taskpaneLog("page-attach and replace work on Word Desktop; not yet on Word for Web.");
-    }
 
     getElement<HTMLButtonElement>("#button-reset").onclick = handlerButtonReset;
     getElement<HTMLButtonElement>("#tab-simple").onclick = handlerTabs;
@@ -281,6 +273,35 @@ async function initHTMLElements(): Promise<void> {
       else if (previewZoom < previewZoomMin) previewZoom = previewZoomMin;
       labelPreviewZoom!.innerText = "" + previewZoom + "%";
       handlerButtonRender();
+    }
+
+    // per-platform things
+    if(Office.context.requirements.isSetSupported("WordApiDesktop", "1.2")) {
+      buttonReplace!.onclick = handlerButtonReplace;
+    } else {
+      buttonReplace.hidden = true;
+      checkBoxPageAttach.disabled = true;
+      taskpaneLog("page-attach and replace work on Word Desktop; not yet on Word for Web.");
+    }
+
+    // do things for "running in a browser ..."
+    if (info.host != Office.HostType.Word) {
+      taskpaneLog("Running in bare browser. This won't work nicely.", {tee : true});
+      buttonInsert.style.display = "none";
+    }
+
+    // if this is the development build ... do dev things
+    if (process.env.NODE_ENV === "development") {
+      taskpaneLog("\n" + navigator.userAgent);    
+      // taskpaneLog("apiToken = " + apiToken);
+
+      var e = getElement<HTMLButtonElement>("#button-deleteAllXML");
+        e.onclick = handlerButtonDeleteAllXML;
+        e.style.visibility = "visible";
+
+      e = getElement<HTMLButtonElement>("#button-localBrowserItemsShow");
+        e.onclick = handlerButtonLocalBrowserItemsShow;
+        e.style.visibility = "visible";
     }
 
   } catch (error) {
@@ -614,7 +635,7 @@ async function pushEditorsToXML(uid : string) : Promise<void> {
   taskpaneLog("Pushing editor code to " + uid);
   try {
     await Word.run(async (context) => {
-      await msl_XMLPartMgr!.add(<MsLilyXMLPartNode>{
+      await msl_XMLPartMgr.add(<MsLilyXMLPartNode>{
         id : uid,
         codeSimple : textareaSimple!.getValue(),
         codeAdvanced : textareaAdvanced!.getValue(),
@@ -735,7 +756,7 @@ async function fixDuplicateImageUIDs() : Promise<number> {
 
       var XML : MsLilyXMLPartNode;
       try {
-        XML = await msl_XMLPartMgr!.getByID(origUID); // this is slow ... unavoidable? :(
+        XML = await msl_XMLPartMgr.getByID(origUID); // this is slow ... unavoidable? :(
       } catch (error) {
         const caller = "fixDuplicateImageUIDs()";
         taskpaneLog(caller + ": failed - caught error awaiting getByID().");
@@ -770,7 +791,7 @@ async function fixDuplicateImageUIDs() : Promise<number> {
               } else {
                 XML.id = getNewImageTag();
                 shape.altTextDescription = XML.id;
-                await msl_XMLPartMgr!.add(XML); // catch outside Word.run()
+                await msl_XMLPartMgr.add(XML); // catch outside Word.run()
                 await context.sync(); // catch outside Word.run()
                 taskpaneLog("Fixed Shape: " + origUID + " -> " + XML.id);
                 done = true;
@@ -1229,7 +1250,7 @@ async function handlerButtonReplace(): Promise<void> {
       }
 
       taskpaneLog("handlerButtonReplace() counting duplicates.");
-      duplicatesCount = await msl_XMLPartMgr!.countDuplicates(imgUID);
+      duplicatesCount = await msl_XMLPartMgr.countDuplicates(imgUID);
 
       if(sumPics == 1) {
 
@@ -1239,7 +1260,7 @@ async function handlerButtonReplace(): Promise<void> {
           
           //if image is unique, remove code from doc XML.
           if(duplicatesCount == 0)
-            await msl_XMLPartMgr!.deleteByID(imgUID); // delete old code from XMLPart
+            await msl_XMLPartMgr.deleteByID(imgUID); // delete old code from XMLPart
           pics.items[0].delete(); // remove old image from document
           checkBoxPageAttach!.checked = false; // set panel to inline (same as selected image) for insert
           await handlerButtonInsert(); // insert new image
@@ -1250,7 +1271,7 @@ async function handlerButtonReplace(): Promise<void> {
           checkBoxPageAttach!.checked = true; // set panel to floating for next insert
 
           if(duplicatesCount == 0)
-          await msl_XMLPartMgr!.deleteByID(shapes.items[0].altTextDescription); // delete old code from XMLPart
+          await msl_XMLPartMgr.deleteByID(shapes.items[0].altTextDescription); // delete old code from XMLPart
 
           // store old shape properties in renderBuffer.shapeOptions for use by handlerButtonInsert()
           const sh = shapes.items[0]; // we checked/used this array member above
@@ -1293,7 +1314,7 @@ async function handlerButtonReplace(): Promise<void> {
  */
 async function handlerButtonDeleteAllXML(): Promise<void> {
   try {
-    await msl_XMLPartMgr!.deleteAll();
+    await msl_XMLPartMgr.deleteAll();
   } catch (error) {
     const caller = "handlerButtonDeleteAllXML()";
     taskpaneLog(caller + ": failed - caught error awaiting msl_XMLPartMgr.deleteAll().");
@@ -1313,7 +1334,7 @@ async function handlerButtonLocalBrowserItemsShow(this: GlobalEventHandlers, ev:
   try {
     await Word.run( async (context) => {
       
-      const node = await msl_XMLPartMgr!.getByID(buf.uid);
+      const node = await msl_XMLPartMgr.getByID(buf.uid);
       if(!node.isNullObject) {
         taskpaneLog("CopyBuf content already exists on local doc.")
       } else {
@@ -1322,7 +1343,7 @@ async function handlerButtonLocalBrowserItemsShow(this: GlobalEventHandlers, ev:
       
       taskpaneLog("CopyBuf content:\n" + (s??"[null]"));
 
-      const n = await msl_XMLPartMgr!.getByID(buf.uid);
+      const n = await msl_XMLPartMgr.getByID(buf.uid);
       if(!n.isNullObject) {
         taskpaneLog("matching local XML - textSimple: " + n!.codeSimple);
       } else {
@@ -1361,7 +1382,7 @@ async function handlerCountDuplicates(this: GlobalEventHandlers, ev: PointerEven
     await Word.run(async (context) => {
       const imgUID = await getSelectedImageUID(context);
       if(imgUID) {
-        await msl_XMLPartMgr!.countDuplicates(imgUID);
+        await msl_XMLPartMgr.countDuplicates(imgUID);
       } else {
         taskpaneLog("handlerCountDuplicates(): no MsLily image selected. Cannot count duplicates.");
       }
@@ -1387,10 +1408,10 @@ async function handleIncomingRequest(data : MsLilyBroadcastDataRequest) : Promis
   taskpaneLog(`handleIncomingRequest(): rec'd request for data.uid=${requestUID}`);
   try { // search for that UID in XML ...
     await Word.run(async (context) => {
-      const node = await msl_XMLPartMgr!.getByID(requestUID);
+      const node = await msl_XMLPartMgr.getByID(requestUID);
       if(!node.isNullObject) {
         taskpaneLog("  found, sending response.");
-        msl_BroadcastMgr?.postResponse(
+         msl_BroadcastMgr.postResponse(
           <MsLilyBroadcastDataResponse>{
             typeof: "MsLilyBroadcastDataResponse",
             uid: requestUID,
@@ -1440,7 +1461,7 @@ async function handleIncomingResponse(data : MsLilyBroadcastDataResponse) : Prom
 async function requestData(imgUID : string, timeout : number = 500) : Promise<boolean> {
 
   try {
-    msl_BroadcastMgr?.postRequest(<MsLilyBroadcastDataRequest>{
+     msl_BroadcastMgr.postRequest(<MsLilyBroadcastDataRequest>{
       typeof : "MsLilyBroadcastDataRequest",
       uid : imgUID
     });
@@ -1456,7 +1477,7 @@ async function requestData(imgUID : string, timeout : number = 500) : Promise<bo
   while(timer < timeout) {
 
     // if nolonger waiting for a response ... break
-    if(!msl_BroadcastMgr?.isWaiting())
+    if(! msl_BroadcastMgr.isWaiting())
       return true;
 
     try {
@@ -1565,7 +1586,16 @@ async function handlerEventSelectionChange(eventArgs: Office.DocumentSelectionCh
     if(imgUID) {
 
       //option 1: we have the code already, stored in doc XML:
-      const node = await msl_XMLPartMgr!.getByID(imgUID);
+      var node : MsLilyXMLPartNode;
+      try {
+        node = await msl_XMLPartMgr.getByID(imgUID);
+      } catch (error) {
+        const caller = "handlerEventSelectionChange()";
+        taskpaneLog(caller + ": failed. Caught error from msl_XMLPartMgr.getByID().");
+        logError(caller, error);
+        return;
+      }
+
       if(!node.isNullObject) {
         // taskpaneLog("handlerEventSelectionChange() found MsLily image metadata.");
 
@@ -1575,8 +1605,17 @@ async function handlerEventSelectionChange(eventArgs: Office.DocumentSelectionCh
 
       } else {
         // option 2: don't have the code; could be pasted image - query other open panes/docs for code
+        var siblingPanelCount : number;
 
-        const siblingPanelCount = await msl_BroadcastMgr!.ping(500); // ping: update panels count (non-blocking)
+        try {
+          siblingPanelCount = await msl_BroadcastMgr!.ping(500); // ping: update panels count (non-blocking)
+        } catch (error) {
+          const caller = "handlerEventSelectionChange()";
+          taskpaneLog(caller + ": failed. Caught error in await msl_BroadcastMgr.ping()");
+          logError(caller, error);
+          return false;
+        }
+
         if(siblingPanelCount > 0) {
           taskpaneLog("handlerEventSelectionChange(): Querying sibling panes for metadata.");
           
@@ -1696,12 +1735,12 @@ async function adjustLineWidth(): Promise<void>  {
         // line-width 100\mm %%msl_PlaceholderDynamicLineWidth
         // this facilitates disabling easily
         const newAdvText = origAdvText.replace(msl_PlaceholderDynamicLineWidth, "line-width = " + lineWidthMillimeters + "\\mm " + msl_PlaceholderDynamicLineWidth);
-        setTextAreaContent(textareaAdvanced!, newAdvText);
+        setTextAreaContent(textareaAdvanced, newAdvText);
         //taskpaneLog("adjusted lineWidth");
 
       });
     } else {
-      taskpaneLog("adjustLineWidth(): no adjustment; missing " + msl_PlaceholderDynamicLineWidth);
+      taskpaneLog("adjustLineWidth(): no adjustment; missing tag or width already set");
     }
   } catch (error) {
     const caller = "adjustLineWidth()";
@@ -1763,47 +1802,35 @@ async function sendPostRequest(url: string, data: POSTData): Promise<POSTRespons
 // set up internals ...
 Office.onReady(async (info) => {
 
-  // logging setup
-  console.log("MsLily2 Office.onReady() collecting taskpaneLogElement ...");
-  taskpaneLogElement = document.getElementById("output-text") as HTMLTextAreaElement;
-  if (!taskpaneLogElement) {
-    console.error("taskpaneLogElement not found. Console logging only.");
-  }
-
-  // XML Part access
-  msl_XMLPartMgr = new MsLilyXMLPartManager(msl_XMLURI, /* msl_nsmap, */ taskpaneLogElement);
-  if(!msl_XMLPartMgr) {
-    const msg = "MsLily halt: Cannot read XML; msl_XMLPartMgr allocation failed."
-    taskpaneLog(msg);
-    throw new Error(msg);
-  }
-  
-  // communication amongst panes
-  msl_BroadcastMgr = new MsLilyBroadcastManager(msl_panelID, taskpaneLogElement);
-  if(!msl_BroadcastMgr) {
-    const msg = "MsLily disabled: Cannot read XML; msl_XMLPartMgr allocation failed."
-    taskpaneLog(msg);
-    throw new Error(msg);
-  }
-  msl_BroadcastMgr.setIncomingResponseHandler(handleIncomingResponse);
-  msl_BroadcastMgr.setIncomingRequestHandler(handleIncomingRequest);
-
   // find & init HTML elements in our taskpane
   try {
-    await initHTMLElements();
+    await initHTMLElements(info);
   } catch (error) {
     const caller = "Office.onReady()";
     taskpaneLog(caller + ": failed - caught error in initHTMLElements().");
     logError(caller, error);
     return false;
   }
-
   setTaskpaneWidth();
 
-  // do things for "running in a browser ..."
-  if (info.host != Office.HostType.Word) {
-    taskpaneLog("Running in bare browser. This won't work nicely.", {tee : true});
-    document.getElementById("button-insert")!.style.display = "none";
+  try {   // It would be really weird to fail here - the constructor doesn't throw.
+    msl_XMLPartMgr = new MsLilyXMLPartManager(msl_XMLURI, /* msl_nsmap, */ taskpaneLogElement);
+  } catch (error) {
+    const caller = "getHTMLElementHandles()";
+    taskpaneLog(caller + ": failed. Caught error while initializing msl_XMLPartMgr." + error);
+    logError(caller, error);
+    throw new Error(caller + ": failed. Caught error while initializing msl_XMLPartMgr." + error);
+  }
+  
+  try { // this constructor throws on error
+    msl_BroadcastMgr = new MsLilyBroadcastManager(msl_panelID, taskpaneLogElement);
+    msl_BroadcastMgr.setIncomingResponseHandler(handleIncomingResponse);
+    msl_BroadcastMgr.setIncomingRequestHandler(handleIncomingRequest);
+  } catch (error) {
+    const caller = "getHTMLElementHandles()";
+    taskpaneLog(caller + ": failed. Caught error while initializing msl_BroadcastMgr." + error);
+    logError(caller, error);
+    throw new Error(caller + ": failed. Caught error while initializing msl_BroadcastMgr." + error);
   }
   
   // set up prism-code-editor
@@ -1812,23 +1839,6 @@ Office.onReady(async (info) => {
   await import("prism-code-editor/prism/languages/lilypond");
   const editor = basicEditor("#prism-editor", {language: "lilypond", theme: "github-light"});
   */
-
-  // if this is the development build ... do dev things
-  if (process.env.NODE_ENV === "development") {
-    taskpaneLog("\n" + navigator.userAgent);
-  
-    // taskpaneLog("apiToken = " + apiToken);
-
-    var e = document.getElementById("button-deleteAllXML");
-      e!.onclick = handlerButtonDeleteAllXML;
-      e!.style.visibility = "visible";
-
-    var e = document.getElementById("button-localBrowserItemsShow");
-      e!.onclick = handlerButtonLocalBrowserItemsShow;
-      e!.style.visibility = "visible";
-  }
-
-  msl_AutoRender = true;
 
   taskpaneLog("\nMsLily startup success!\n");
 
