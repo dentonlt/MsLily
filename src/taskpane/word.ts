@@ -948,7 +948,7 @@ async function handlerButtonRender() : Promise<void> {
 
   buttonRender!.disabled = true; // while we're rendering ...
 
-  var imgEl, codeSimpleSnapshot, codeAdvancedSnapshot;
+  var codeSimpleSnapshot, codeAdvancedSnapshot;
   try {
     // capture now - before user makes changes:
     codeSimpleSnapshot = textareaSimple.getValue();
@@ -1004,7 +1004,7 @@ async function handlerButtonRender() : Promise<void> {
       textareaSimple.getTextArea()!.style.outline = ""; // let browser manage border style
 
       // copy image into taskpane previewer
-      if (!imgEl) {
+      if (!imgPreviewElement) {
         taskpaneLog('handlerButtonRender(): Error finding image element - cannot preview', {tee: true});
       }
       else {
@@ -1022,7 +1022,7 @@ async function handlerButtonRender() : Promise<void> {
   } // end if server responded
   else {
     taskpaneLog('Server returned a failure response (' + typeof(response) + ")'" , {tee: true});
-    if(imgEl)
+    if(imgPreviewElement)
       imgPreviewElement.src = "";
   }
 
