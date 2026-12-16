@@ -7,8 +7,6 @@ MsLily v2 - see github.com/dentonlt/MsLily2
 // general modules
 import axios from 'axios';
 
-// import prism-code-editor: this is dynamically loaded during OnLoad.
-
 // MsLily modules
 import MsLilyXMLPartManager, { MsLilyXMLPartNode } from './MsLilyXMLPartMgr';
 import MsLilyBroadcastManager, { MsLilyBroadcastDataRequest, MsLilyBroadcastDataResponse } from './MsLilyBroadcastMgr';
@@ -655,7 +653,7 @@ async function pushEditorsToXML(uid : string) : Promise<void> {
 /** load AltTextDescription from all images in doc; store in local buffer
  * 
  * @description This is a support function for managing paste operations.
- * @todo 20261126 This is incomplete ... specifically missing textbox images :'( Better to search XML for the doc
+ * @todo 20261126 This is incorrect: misses textboxes, etc. Refer to MsLilyXMLPartManager::countDuplicates() to search full doc XML
 */
 async function getAltTextDescriptionList() : Promise<string[]> {
 
@@ -1832,17 +1830,7 @@ Office.onReady(async (info) => {
     logError(caller, error);
     throw new Error(caller + ": failed. Caught error while initializing msl_BroadcastMgr." + error);
   }
-  
-  // set up prism-code-editor
-  /*
-  const { basicEditor } = await import("prism-code-editor/setups");
-  await import("prism-code-editor/prism/languages/lilypond");
-  const editor = basicEditor("#prism-editor", {language: "lilypond", theme: "github-light"});
-  */
 
   taskpaneLog("\nMsLily startup success!\n");
 
 });
-
-
-
