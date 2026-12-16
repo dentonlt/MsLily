@@ -175,6 +175,7 @@ const msl_StorageKeyCountTaskpanes = msl_StorageKey+"CountTaskpanes";
 
 // XML Part Management
 const msl_XMLURI = "urn:mslily:imageMetaData";
+const msl_nsmap = { ns: msl_XMLURI };
 
 // BroadcastChannel Management
 const msl_panelID = crypto.randomUUID();
@@ -1830,7 +1831,7 @@ Office.onReady(async (info) => {
   setTaskpaneWidth();
 
   try {   // It would be really weird to fail here - the constructor doesn't throw.
-    msl_XMLPartMgr = new MsLilyXMLPartManager(msl_XMLURI, /* msl_nsmap */, taskpaneLogElement);
+    msl_XMLPartMgr = new MsLilyXMLPartManager(msl_XMLURI, msl_nsmap, taskpaneLogElement);
   } catch (error) {
     const caller = "getHTMLElementHandles()";
     taskpaneLog(caller + ": failed. Caught error while initializing msl_XMLPartMgr." + error);
