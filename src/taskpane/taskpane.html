@@ -1,5 +1,5 @@
+<!-- MsLily2 began with the MS Yeoman generator files for Word AddIns: -->
 <!-- Copyright (c) Microsoft Corporation. All rights reserved. Licensed under the MIT License. -->
-<!-- This file shows how to design a first-run page that provides a welcome screen to the user about the features of the add-in. -->
 
 <!DOCTYPE html>
 <html>
@@ -10,6 +10,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>MsLily Word Addin</title>
 
+    <!-- API token for limited access -->
     <script>window.API_TOKEN = __API_TOKEN__;</script>
 
     <!-- Office JavaScript API -->
@@ -82,19 +83,23 @@
                 
             </div>
 
-            <div id="div-checkbox-row-editor" class="checkbox-row-preview">
-                <input type="checkbox" id="checkbox-autoRender" name="checkbox-autoRender" value="value"><label for="checkbox-autoRender">auto-render</label>
-            </div>
-            <div id="div-img-preview">
-                <div id="div-imgPreviewRow" class="">
-                    <div id="heading-preview" class="textarea-heading">preview</div>
-                    <div id="div-previewZoom" class="align-right">
-                        <span id="label-previewZoom">100%</span>
-                        <button id="button-previewZoomIn"><span id="label-button-zoomin" class="span-buttonLabel">+</span></button>
-                        <button id="button-previewZoomOut"><span id="label-button-zoomout" class="span-buttonLabel">-</span></button>
+            <div id="div-preview">
+                <div id="heading-img-preview" class="textarea-heading">preview
+                    <div id="heading-icon-img-preview">-</div>
+                </div>
+                <div id="wrapper-img-preview">
+                    <div id="div-button-row-img-preview">
+                        <input type="checkbox" id="checkbox-autoRender" name="checkbox-autoRender" value="value"><label for="checkbox-autoRender">auto-render</label>
+                        <div id="div-previewZoom" class="align-right">
+                            <span id="label-previewZoom">100%</span>
+                            <button id="button-previewZoomIn"><span id="label-button-zoomin" class="span-buttonLabel">+</span></button>
+                            <button id="button-previewZoomOut"><span id="label-button-zoomout" class="span-buttonLabel">-</span></button>
+                        </div>
+                    </div>
+                    <div id="div-image-preview">
+                        <img id="img-preview" />
                     </div>
                 </div>
-                <img id="img-preview" />
             </div>
 
             <div id="div-console">
