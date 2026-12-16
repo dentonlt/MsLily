@@ -66,21 +66,29 @@ div#wrapper-img-preview {
 div#div-img-preview {
   box-sizing: border-box;
   min-width: 100%;
-  margin: 10px 0px;
+  min-height: 100px;
+  margin: 10px 0px 0px 0px;
   padding: 10px;
   overflow: auto;
-  border: 2px solid grey;
+  border: 1px solid grey;
   background: white;
   background: linear-gradient(90deg, rgba(255, 255, 255, 1) 0%, rgba(212, 212, 255, 1) 100%);
 }
 
-div#div-checkbox-row-editor, div#div-checkbox-row-preview {
+div#div-checkbox-row-editor, div#div-button-row-img-preview {
   display: flexbox;
-  margin: 10px 10px;
+  margin: 5px 0px 5px 0px;
   font-family: Arial, Helvetica, sans-serif;
   font-style: normal;
   font-weight: 400;
   font-size: 10pt;
+  width: 100%;
+}
+
+div#div-button-row-img-preview, div#div-button-row-console {
+  display: block;
+  margin: 5px 0px;
+  padding: 0px 5px;
 }
 
 input[type="checkbox"] {
@@ -100,11 +108,6 @@ div#div-tab-row-editor {
   font-size: 10pt;
 }
 
-div#div-button-row-img-preview {
-  display: block;
-  margin: 5px, 0px;
-}
-
 div#div-imgPreviewRow {
   display: flex;
   gap: 10px;
@@ -121,7 +124,7 @@ div#div-previewZoom {
 
 #div-button-row-editor, #div-button-row-console {
   width: 100%; /* match textarea */
-  padding: 5px;
+  margin-bottom: 10px;
   gap: 10px;
   border: none;
   font-size: 10pt;
@@ -130,7 +133,6 @@ div#div-previewZoom {
 #div-button-row-editor {
   display: flex;
   justify-content: flex-start;
-  margin: 10px 0;
 }
 
 .underline {
