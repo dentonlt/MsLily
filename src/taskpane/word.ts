@@ -948,16 +948,26 @@ async function handlerButtonRender() : Promise<void> {
 
   buttonRender!.disabled = true; // while we're rendering ...
 
-  // capture now - before user makes changes:
-  const codeSimpleSnapshot = textareaSimple!.getValue();
-  const codeAdvancedSnapshot = textareaAdvanced!.getValue();
-  adjustRenderSize(); // update render size according to selectSize combobox
-  adjustLineWidth(); // either ragged-right, or width of current line of Word text ...
-  renderBuffer.resolution = Number(selectResolution!.value);
-  var addedFlags = "-dresolution=" + renderBuffer.resolution;
-  addedFlags += checkBoxTransparent!.checked ? " -dpixmap-format=pngalpha" : "";
+  var imgEl, codeSimpleSnapshot, codeAdvancedSnapshot;
+  try {
+    // capture now - before user makes changes:
+    codeSimpleSnapshot = textareaSimple!.getValue();
+    codeAdvancedSnapshot = textareaAdvanced!.getValue();
+    await adjustRenderSize(); // update render size according to selectSize combobox
+    await adjustLineWidth(); // either ragged-right, or width of current line of Word text ...
+    renderBuffer.resolution = Number(selectResolution.value);
+    var addedFlags = "-dresolution=" + renderBuffer.resolution;
+    addedFlags += checkBoxTransparent.checked ? " -dpixmap-format=pngalpha" : "";
 
-  var imgEl = document.getElementById("img-preview") as HTMLImageElement;
+    imgEl = getElement<HTMLImageElement>("img-preview");
+
+  } catch (error) {
+    const caller = "handlerButtonRender()";
+    taskpaneLog(caller + ": failed - caught error awaiting during init.");
+    logError(caller, error);
+    buttonRender!.disabled = false;
+    return;
+  }
 
   var response : POSTResponse | null = null;
   try {
@@ -1710,16 +1720,15 @@ async function adjustRenderSize() : Promise<void>  {
 /**
  * Adjust render width (line-width) to fit width of current document
  * 
- * @remarks
- * This is called by handlerButtonRender() to update the code just before render.
+ * @remarks called by handlerButtonRender(). TODO: Word Web solution required.
  * 
  */
 async function adjustLineWidth(): Promise<void>  {
   // taskpaneLog("adjustLineWidth() begins");
 
   try {
-    if(!Office.context.requirements.isSetSupported("WordApi", "1.3")) {
-      taskpaneLog("adjustLineWidth(): WordApi 1.3 not supported. Cannot read page width.");
+    if(!Office.context.requirements.isSetSupported("WordApiDesktop", "1.3")) {
+      taskpaneLog("adjustLineWidth(): WordApiDesktop 1.3 not supported. Image width must be manually set (A4 default width ~ 159mm).");
       return;
     }
   } catch (error) {
