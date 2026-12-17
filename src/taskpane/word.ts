@@ -970,12 +970,9 @@ async function insertImageAsInlinePicture(insertionPoint : Word.Range, uid : str
     img.select(Word.SelectionMode.select); // sets image as selected, removes highlight (just pic w/ handles)
   } catch (error) {
     taskpaneLog("insertImageAsInlinePicture()", error);
-
     return false;
   }
 
-  // this section only works on Desktop
-  // TODO: set else {adjust vertical kerning by editing OOXML}
   if(Office.context.requirements.isSetSupported("WordApiDesktop", "1.3")) {
     try {
       const drop = img.height * 3 / 10; // vertical align w/ text; rough estimate, generally fine
@@ -983,17 +980,15 @@ async function insertImageAsInlinePicture(insertionPoint : Word.Range, uid : str
       await context.sync(); // await img.load()
     } catch (error) {
       const caller = "insertImageAsInlinePicture()";
-      taskpaneLog(caller + ": failed - caught error adjusting img.range().font.position.");
+      taskpaneLog("insertImageAsInlinePicture()", error);
 
       return false;
     } 
   } else {
-    taskpaneLog("insertImageAsInlinePicture() - WordApiDesktop 1.3 not supported. Cannot adjust vertical kerning. (TODO)");
+    taskpaneLog("insertImageAsInlinePicture()", "WordApiDesktop 1.3 not supported. Cannot adjust vertical kerning. (TODO)");
   }
 
-  // taskpaneLog("insertImageAsInlinePicture() ends - success.");
   return true;
-
 }
 
 /** support function for handlerButtonInsert(). Inserts renderBuffer.img as Shape, sets kerning and alt text.
@@ -1010,67 +1005,54 @@ async function insertImageAsShape(insertionPoint : Word.Range, uid : string) : P
   // insert as floating shape. This may be a new image, or a replacement.
   // Check renderBuffer.shapeOptions.isNullObject for replacement data.
 
-  if(getPNGDimensions(<string>renderBuffer.img)) {
-
-    const opts : Word.InsertShapeOptions = <Word.InsertShapeOptions>{
-      left: renderBuffer.shapeOptions.left,
-      top: renderBuffer.shapeOptions.top,
-      height: renderBuffer.shapeOptions.heightPoints,
-      width: renderBuffer.shapeOptions.widthPoints
-    };
-    
-    // taskpaneLog("insertImageAsShape(): inserting shape with opts = " + JSON.stringify(opts));
-
-    try {
-      const img = insertionPoint.insertPictureFromBase64(<string>renderBuffer.img, opts);
-      img.load("textWrap");
-      await img.context.sync(); // await img.load()
-
-      if(img) {
-        // taskpaneLog("insertImageAsShape(): step 1");
-        img.select(true);
-        img.altTextDescription = uid;
-      
-        // taskpaneLog("insertImageAsShape(): step 2");
-
-        if(!renderBuffer.shapeOptions.isNullObject) {
-
-          // taskpaneLog("insertImageAsShape(): using render buffer: " + JSON.stringify(renderBuffer));
-
-          img.allowOverlap = !!renderBuffer.shapeOptions.allowOverlap;
-          img.rotation = Number(renderBuffer.shapeOptions.rotation)||0;
-          img.textWrap.type = renderBuffer.shapeOptions.textWrapType as Word.ShapeTextWrapType;
-          //await img.context.sync(); // .side will be validated against .type ... so we have to sync this first.
-
-          // wrap side only applies to specific wrap types
-          const wrapType = renderBuffer.shapeOptions.textWrapType;
-          if((wrapType == "Square")||(wrapType == "Tight")||(wrapType == "Through")) {
-            img.textWrap.side = renderBuffer.shapeOptions.textWrapSide as Word.ShapeTextWrapSide;
-          }
-          
-          renderBuffer.shapeOptions.isNullObject = true; // reset for next insert
-        }
-
-        await img.context.sync(); // sync all these img property changes ...
-
-        // taskpaneLog("insertImageAsShape(): done");
-
-        return true;
-
-      } else {
-        taskpaneLog("insertImageAsShape(): insertPictureFromBase64() returned null image. Not inserting.");
-        taskpaneLog("  renderBuffer.img.length = " + (renderBuffer.img ? (renderBuffer.img as string).length : 0));
-        taskpaneLog("  insertion opts = " + JSON.stringify(opts));
-      }
-
-    } catch (error) {
-      const caller = "insertImageAsShape()";
-      taskpaneLog(caller + ": failed - caught error during insert.");
-
-    } 
-  } else {
-    taskpaneLog("insertImageAsShape(): getPNGDimensions() failed. Invalid image data; not inserting.");
+  if(!getPNGDimensions(<string>renderBuffer.img)) {
+    taskpaneLog("insertImageAsShape()", "getPNGDimensions() failed. Invalid image data; not inserting.");
+    return false;
   }
+
+  const opts : Word.InsertShapeOptions = <Word.InsertShapeOptions>{
+    left: renderBuffer.shapeOptions.left,
+    top: renderBuffer.shapeOptions.top,
+    height: renderBuffer.shapeOptions.heightPoints,
+    width: renderBuffer.shapeOptions.widthPoints
+  };
+  
+  try {
+    const img = insertionPoint.insertPictureFromBase64(<string>renderBuffer.img, opts);
+    img.load("textWrap");
+    await img.context.sync(); // await img.load()
+
+    if(!img) {
+      taskpaneLog("insertImageAsShape()", "insertPictureFromBase64() returned null image. Not inserting.");
+      return false;
+    }
+
+    img.select(true);
+    img.altTextDescription = uid;
+  
+    if(!renderBuffer.shapeOptions.isNullObject) {
+
+      img.allowOverlap = !!renderBuffer.shapeOptions.allowOverlap;
+      img.rotation = Number(renderBuffer.shapeOptions.rotation)||0;
+      img.textWrap.type = renderBuffer.shapeOptions.textWrapType as Word.ShapeTextWrapType;
+      //await img.context.sync(); // .side will be validated against .type ... so we have to sync this first.
+
+      // wrap side only applies to specific wrap types
+      const wrapType = renderBuffer.shapeOptions.textWrapType;
+      if((wrapType == "Square")||(wrapType == "Tight")||(wrapType == "Through")) {
+        img.textWrap.side = renderBuffer.shapeOptions.textWrapSide as Word.ShapeTextWrapSide;
+      }
+      
+      renderBuffer.shapeOptions.isNullObject = true; // reset for next insert
+    }
+
+    await img.context.sync(); // sync all these img property changes ...
+    return true;
+
+  } catch (error) {
+    taskpaneLog("insertImageAsShape()", error);
+  } 
+  
 
   return false;
 }
@@ -1090,7 +1072,7 @@ async function insertImageAsShape(insertionPoint : Word.Range, uid : string) : P
  */
 async function handlerButtonInsert(): Promise<void> {
 
-  taskpaneLog("handlerButtonInsert() starts", {verbosity : 1});
+  taskpaneLog("handlerButtonInsert()", "starts");
 
   buttonInsert!.disabled = true;
 
@@ -1101,9 +1083,7 @@ async function handlerButtonInsert(): Promise<void> {
     try {
       await handlerButtonRender();
     } catch (error) {
-      const caller = "handlerButtonInsert()";
-      taskpaneLog(caller + ": failed - caught error awaiting handlerButtonRender().");
-
+      taskpaneLog("handlerButtonInsert()", error);
       return;
     }
   } 
@@ -1117,7 +1097,7 @@ async function handlerButtonInsert(): Promise<void> {
       await context.sync();
 
       var success = false;
-      if(checkBoxPageAttach!.checked) { // disabled if !WordDesktopApi 1.2+
+      if(checkBoxPageAttach.checked) {
         success = await insertImageAsShape(insertionPoint, uid); 
       } else {
         success = await insertImageAsInlinePicture(insertionPoint, uid);
@@ -1128,15 +1108,12 @@ async function handlerButtonInsert(): Promise<void> {
         buttonInsert!.disabled = false;
         buttonReplace!.disabled = false; // we've just inserted a new image ... need to allow replacement
       }
-      // on error, the insertImageAs*() functions display an error message. No need to double up.
       
-      taskpaneLog("handlerButtonInsert() ends");
+      taskpaneLog("handlerButtonInsert()", "ends");
 
     }); // end Word.run()
   } catch (error) {
-      const caller = "handlerButtonInsert()";
-      taskpaneLog(caller + ": failed - caught error during Word.run().");
-
+      taskpaneLog("handlerButtonInsert()", error);
       return;
     }
 } // end handlerButtonInsert()
@@ -1151,7 +1128,6 @@ async function handlerButtonReplace(): Promise<void> {
   try {
     await Word.run(async (context) => {
 
-      taskpaneLog("handlerButtonReplace() runs.");
       buttonReplace!.disabled = true;
 
       var sel : Word.Range,
@@ -1162,7 +1138,6 @@ async function handlerButtonReplace(): Promise<void> {
         imgUID : string;
 
       // first, find/delete currently selected MsLily image ...
-      taskpaneLog("handlerButtonReplace() getting doc selection");
       sel = context.document.getSelection();
       pics = sel.inlinePictures;
       pics.load("items/altTextDescription");
@@ -1171,12 +1146,10 @@ async function handlerButtonReplace(): Promise<void> {
       
       await context.sync();
 
-      taskpaneLog("handlerButtonReplace() counting images");
       const countPics = pics.items.length ?? 0;
       const countShapes = shapes.items.length ?? 0;
       sumPics = countPics + countShapes;
 
-      taskpaneLog("handlerButtonReplace() getting image UID");
       imgUID = pics.items[0]?.altTextDescription ?? shapes.items[0]?.altTextDescription ?? "";
       
       // 20261030: weird quirk. An image may be stored once but appear in both collections.
@@ -1188,25 +1161,21 @@ async function handlerButtonReplace(): Promise<void> {
         sumPics = 1;
       }
 
-      taskpaneLog("handlerButtonReplace() counting duplicates.");
       duplicatesCount = await msl_XMLPartMgr.countDuplicates(imgUID);
 
       if(sumPics == 1) {
 
         if(pics.items.length == 1) { //user selected an InlinePicture
-          
-          taskpaneLog("handlerButtonReplace(): replacing InlinePicture");
-          
+                    
           //if image is unique, remove code from doc XML.
           if(duplicatesCount == 0)
-            await msl_XMLPartMgr.deleteByID(imgUID); // delete old code from XMLPart
-          pics.items[0].delete(); // remove old image from document
-          checkBoxPageAttach!.checked = false; // set panel to inline (same as selected image) for insert
-          await handlerButtonInsert(); // insert new image
+            await msl_XMLPartMgr.deleteByID(imgUID);
+          pics.items[0].delete();
+          checkBoxPageAttach!.checked = false;
+          await handlerButtonInsert();
 
         } else { // user selected a floating Shape
 
-          taskpaneLog("handlerButtonReplace(): replacing floating Shape");
           checkBoxPageAttach!.checked = true; // set panel to floating for next insert
 
           if(duplicatesCount == 0)
@@ -1232,20 +1201,17 @@ async function handlerButtonReplace(): Promise<void> {
 
         }
       } else { // too many images selected
-        taskpaneLog("Cannot replace multiple images at once. Selection is " + sumPics + " images.");
+        taskpaneLog("handlerButtonReplace()", "Cannot replace multiple images at once. (" + sumPics + " selected)");
       }
 
       buttonReplace!.disabled = false; // at end of replacement, the image is still selected :)
 
-      taskpaneLog("handlerButtonReplace() ends");
-
     });
   } catch (error) {
-    const caller = "handlerButtonReplace()";
-    taskpaneLog(caller + ": failed - caught error during Word.run().");
-
+    taskpaneLog("handlerButtonReplace()", error);
     return;
   }
+  
 }
 
 /**
@@ -1255,9 +1221,7 @@ async function handlerButtonDeleteAllXML(): Promise<void> {
   try {
     await msl_XMLPartMgr.deleteAll();
   } catch (error) {
-    const caller = "handlerButtonDeleteAllXML()";
-    taskpaneLog(caller + ": failed - caught error awaiting msl_XMLPartMgr.deleteAll().");
-
+    taskpaneLog("handlerButtonDeleteAllXML", error);
     return;
   }
 }
@@ -1267,70 +1231,26 @@ async function handlerButtonGetXML(): Promise<void> {
   try {
     const out = await msl_XMLPartMgr.getXML();
     if(out)
-      taskpaneLog(out);
+      taskpaneLog("handlerButtonGetXML()", out);
     else
-      taskpaneLog("handlerButtonGetXML(): msl_XMLPartMgr.getXML() returned null.");
+      taskpaneLog("handlerButtonGetXML()", "msl_XMLPartMgr.getXML() returned null.");
   } catch (error) {
-    taskpaneLog("Caught error from msl_XMLPartMgr.getXML()." + error);
+    taskpaneLog("handlerButtonGetXML()", error);
   }
   return;
 }
 
-/**
- * peek the browser's copy/paste buffer
-*/
-/*
-async function handlerButtonLocalBrowserItemsShow(this: GlobalEventHandlers, ev: PointerEvent) {
-  const s = localStorage.getItem(msl_StorageKeyClipboard);
-  const buf : RenderBuffer = JSON.parse(s??"");
-  // taskpaneLog("Clipboard UID:\n" + buf.uid);
-  // check if this item exists in customXMLPart ...
-  try {
-    await Word.run( async (context) => {
-      
-      const node = await msl_XMLPartMgr.getByID(buf.uid);
-      if(!node.isNullObject) {
-        taskpaneLog("CopyBuf content already exists on local doc.")
-      } else {
-        taskpaneLog("CopyBuf content is new ... yay!");
-      }
-      
-      taskpaneLog("CopyBuf content:\n" + (s??"[null]"));
-
-      const n = await msl_XMLPartMgr.getByID(buf.uid);
-      if(!n.isNullObject) {
-        taskpaneLog("matching local XML - textSimple: " + n!.codeSimple);
-      } else {
-        taskpaneLog("cannot find matching XML - nothing to see");
-      }
-
-    });
-  } catch (error) {
-    const caller = "handlerButtonLocalBrowserItemsShow()";
-    taskpaneLog(caller + ": failed - caught error awaiting Word.run().");
-
-    return;
-  }
-}*/
-
 /** DEBUG/TESTING */
 async function handlerFindDuplicateUIDs(): Promise<void> {
-  const start = performance.now();
   try {
     await fixDuplicateImageUIDs();
   } catch (error) {
-    const caller = "handlerButtonRender()";
-    taskpaneLog(caller + ": failed - caught error awaiting fixDuplicateImageUIDs().");
-
+    taskpaneLog("handlerFindDuplicateUIDs", error);
     return;
   }
-  const end = performance.now();
-  const dur = (end -start)/1000;
-  taskpaneLog("TIMER: checking for duplicates took " + dur.toPrecision(3) + " sec");
 }
 
 async function handlerCountDuplicates(this: GlobalEventHandlers, ev: PointerEvent) {
-
   const start : number = performance.now();
   try {
     await Word.run(async (context) => {
@@ -1338,18 +1258,16 @@ async function handlerCountDuplicates(this: GlobalEventHandlers, ev: PointerEven
       if(imgUID) {
         await msl_XMLPartMgr.countDuplicates(imgUID);
       } else {
-        taskpaneLog("handlerCountDuplicates(): no MsLily image selected. Cannot count duplicates.");
+        taskpaneLog("handlerCountDuplicates()", "no MsLily image selected. Cannot count duplicates.");
       }
     });
   } catch (error) {
-    const caller = "handlerCountDuplicates()";
-    taskpaneLog(caller + ": failed - caught error awaiting Word.run().");
-
+    taskpaneLog("handlerCountDuplicates()", error);
     return;
   }
 
   const dur = (performance.now() - start);
-  taskpaneLog("TIMER: counting duplicates took " + dur.toPrecision(3) + " msec");
+  taskpaneLog("handlerCountDuplicates()", "TIMER: counting duplicates took " + dur.toPrecision(3) + " msec");
 
 }
 
@@ -1359,13 +1277,10 @@ async function handleIncomingRequest(data : MsLilyBroadcastDataRequest) : Promis
   const requestUID = data.uid;
   if(!isMsLilyUID(requestUID))
     return;
-
-  taskpaneLog(`handleIncomingRequest(): rec'd request for data.uid=${requestUID}`);
   try { // search for that UID in XML ...
     await Word.run(async () => {
       const node = await msl_XMLPartMgr.getByID(requestUID);
       if(!node) {
-        taskpaneLog("  found, sending response.");
          msl_BroadcastMgr.postResponse(
           <MsLilyBroadcastDataResponse>{
             typeof: "MsLilyBroadcastDataResponse",
@@ -1374,12 +1289,9 @@ async function handleIncomingRequest(data : MsLilyBroadcastDataRequest) : Promis
           }
         );
       }
-      taskpaneLog("  no match found.");
     });
   } catch (error) {
-    const caller = "handleIncomingRequest()";
-    taskpaneLog(caller + ": failed - caught error awaiting Word.run().");
-
+    taskpaneLog("handleIncomingRequest()", error);
     return;
   }
 }
@@ -1397,15 +1309,13 @@ async function handleIncomingResponse(data : MsLilyBroadcastDataResponse) : Prom
       const imgUID = await getSelectedImageUID(context, newUID); // find/select our image, assign new UID
       if(imgUID != newUID)
       {
-        taskpaneLog("handleIncomingResponse(): rec'd metadata, but error changing UID of image. Cannot save data.");
+        taskpaneLog("handleIncomingResponse()", "rec'd metadata, but error changing UID of image. Cannot save data.");
         return;
       }
       await pushEditorsToXML(imgUID); // save to XML part
     });
   } catch (error) {
-    const caller = "handleIncomingResponse()";
-    taskpaneLog(caller + ": failed - caught error awaiting Word.run().");
-
+    taskpaneLog("handleIncomingResponse()", error);
     return;
   }
 }
@@ -1422,9 +1332,7 @@ async function requestData(imgUID : string, timeout : number = 500) : Promise<bo
       uid : imgUID
     });
   } catch (error) {
-    const caller = "requestData()";
-    taskpaneLog(caller + ": failed. msl_BroadcastMgr.postRequest() threw.");
-
+    taskpaneLog("requestData()", error);
     return false;
   }
 
@@ -1439,9 +1347,7 @@ async function requestData(imgUID : string, timeout : number = 500) : Promise<bo
     try {
     await sleep(100); // sleep 100ms 
     } catch (error) {
-      const caller = "requestData()";
-      taskpaneLog(caller + ": failed; caught error awaiting sleep().");
-
+      taskpaneLog("requestData()", error);
       return false;
     }    
 
@@ -1463,9 +1369,7 @@ async function getSelectedImageUID(context : Word.RequestContext, newUID : strin
   try {
     desktopOk = Office.context.requirements.isSetSupported("WordApiDesktop", "1.2");
   } catch (error) {
-    const caller = "getSelectedImageUID()";
-    taskpaneLog(caller + ": failed. API check threw.");
-
+    taskpaneLog("getSelectedImageUID()", error);
     return null;
   }  
 
@@ -1487,9 +1391,7 @@ async function getSelectedImageUID(context : Word.RequestContext, newUID : strin
 
       }
     } catch (error) {
-      const caller = "getSelectedImageUID()";
-      taskpaneLog(caller + ": failed. Caught error working with ShapeCollection.");
-
+      taskpaneLog("getSelectedImageUID()", error);
       return null;
     }
   } else { // word online solution. This is not adequate - it misses floating shapes :( Need to search OOXML instead.
@@ -1510,10 +1412,7 @@ async function getSelectedImageUID(context : Word.RequestContext, newUID : strin
         // taskpaneLog("getSelectedImageUID(): altTextDescription = " + imgUID);
       }
     } catch (error) {
-      const caller = "getSelectedImageUID()";
-      taskpaneLog(caller + ": failed. Caught error working with InlinePictureCollection.");
-
-      return null;
+      taskpaneLog("getSelectedImageUID()", error);
     }      
   }
 
@@ -1539,12 +1438,11 @@ async function handlerEventSelectionChange(eventArgs: Office.DocumentSelectionCh
     try {
       imgUID = await getSelectedImageUID(context);
       if(!imgUID) {
-        taskpaneLog("handlerEventSelectionChange(): getSelectedImageUID() returned null");
+        taskpaneLog("handlerEventSelectionChange()", "failed; getSelectedImageUID() returned null");
         return false;
       }
     } catch (error) {
-      const caller = "handlerEventSelectionChange()";
-      taskpaneLog(caller + ": failed. Caught error from msl_XMLPartMgr.getByID().");
+      taskpaneLog("handlerEventSelectionChange()", error);
       return false;
     }
       
@@ -1557,9 +1455,7 @@ async function handlerEventSelectionChange(eventArgs: Office.DocumentSelectionCh
         return true;
       }
     } catch (error) {
-      const caller = "handlerEventSelectionChange()";
-      taskpaneLog(caller + ": failed. Caught error from msl_XMLPartMgr.getByID().");
-
+      taskpaneLog("handlerEventSelectionChange()", error);
       return false;
     }
     
@@ -1568,37 +1464,30 @@ async function handlerEventSelectionChange(eventArgs: Office.DocumentSelectionCh
     try {
       siblingPanelCount = await msl_BroadcastMgr!.ping(500); // ping: update panels count (non-blocking)
     } catch (error) {
-      const caller = "handlerEventSelectionChange()";
-      taskpaneLog(caller + ": failed. Caught error in await msl_BroadcastMgr.ping()");
-
+      taskpaneLog("handlerEventSelectionChange()", error);
       return false;
     }
     if(siblingPanelCount > 0) {
-      taskpaneLog("handlerEventSelectionChange(): Querying sibling panes for metadata.");
+      taskpaneLog("handlerEventSelectionChange()", "Querying sibling panes for metadata.");
       
-      // broadcast request. Response handler will take care of loose ends.
       const found = await requestData(imgUID);
-      if(found)
-        return true;
+      if(found) return true;
 
-      taskpaneLog("  timeout: matching code not found. Displaying error message.");
       const dialogURL = new URL("commands.html", window.location.href).toString();
       if (Office.context.requirements.isSetSupported("DialogApi")) {
         Office.context.ui.displayDialogAsync(dialogURL, { height: 20, width: 10, displayInIframe: true });
       } else {
-        taskpaneLog("handlerEventSelectionChange(): cannot display dialog; DialogApi not supported.");
+        taskpaneLog("handlerEventSelectionChange()", "cannot display dialog; DialogApi not supported.");
         return false;
       }
 
     } else {
-      taskpaneLog("handlerEventSelectionChange(): image found, code missing, no other panes found.");
+      taskpaneLog("handlerEventSelectionChange()", "image found, code missing, no other panes found.");
       return false;
     }
     
   }).catch(function (error) {
-      const caller = "handlerEventSelectionChange()";
-      taskpaneLog(caller + ": failed. Caught error.");
-
+      taskpaneLog("handlerEventSelectionChange()", error);
       return false;
   }); // end Word.run()
 
@@ -1636,9 +1525,7 @@ async function adjustRenderSize() : Promise<void>  {
       setTextAreaContent(textareaAdvanced, newText);
     }
   } catch (error) {
-    const caller = "adjustRenderSize()";
-    taskpaneLog(caller + ": failed. Caught error.");
-
+    taskpaneLog("adjustRenderSize()", error);
     return;
   }    
 }
@@ -1654,13 +1541,11 @@ async function adjustLineWidth(): Promise<void>  {
 
   try {
     if(!Office.context.requirements.isSetSupported("WordApiDesktop", "1.3")) {
-      taskpaneLog("adjustLineWidth(): WordApiDesktop 1.3 not supported. Image width must be manually set (A4 default width ~ 159mm).", {tee : true});
+      taskpaneLog("adjustLineWidth()", "WordApiDesktop 1.3 not supported. Image width must be manually set (A4 default width ~ 159mm).");
       return;
     }
   } catch (error) {
-    const caller = "adjustLineWidth()";
-    taskpaneLog(caller + ": failed. Caught error while checking API.");
-
+    taskpaneLog("adjustLineWidth()", error);
     return;
   }
 
@@ -1669,35 +1554,21 @@ async function adjustLineWidth(): Promise<void>  {
     const matches = origAdvText.match(new RegExp("^"+msl_PlaceholderDynamicLineWidth, "m"));
 
     if(matches) {
-      // get actual line width ...
       Word.run(async (context) => {
 
-        //taskpaneLog("load properties");
         const pageSetup = context.document.pageSetup;
         pageSetup.load("pageWidth, leftMargin, rightMargin");
         await context.sync();
         
-        // calculate line width in mm: pageSetup is in points (72 points per inch)
-        //taskpaneLog("calculate line width");
         const lineWidthMillimeters = Math.round((pageSetup.pageWidth - pageSetup.leftMargin - pageSetup.rightMargin)/72 * 25.4);
         
-        // taskpaneLog("Linewidth: " + lineWidthMillimeters + "mm");
-
-        // when enabled, line becomes:
-        // line-width 100\mm %%msl_PlaceholderDynamicLineWidth
-        // this facilitates disabling easily
         const newAdvText = origAdvText.replace(msl_PlaceholderDynamicLineWidth, "line-width = " + lineWidthMillimeters + "\\mm " + msl_PlaceholderDynamicLineWidth);
         setTextAreaContent(textareaAdvanced, newAdvText);
-        //taskpaneLog("adjusted lineWidth");
 
       });
-    } /* else {
-      taskpaneLog("adjustLineWidth(): no adjustment; missing tag or width already set");
-    } */
+    }
   } catch (error) {
-    const caller = "adjustLineWidth()";
-    taskpaneLog(caller + ": failed. Caught error while making code adjustment.");
-
+    taskpaneLog("adjustLineWidth()", error);
     return;
   }
 }
@@ -1711,9 +1582,7 @@ function getCode(): string | null {
     code = code.replace(msl_PlaceholderSimpleCode, textareaSimple.getValue() + "\n");
     return code;
   } catch (error) {
-    const caller = "getCode()";
-    taskpaneLog(caller + ": failed. Caught error.");
-
+    taskpaneLog("getCode()", error);
     return null;
   }
 }
@@ -1730,20 +1599,12 @@ async function sendPostRequest(url: string, data: POSTData): Promise<POSTRespons
       }
     };
     const response = await axios.post<POSTResponse>(url, data, config);
-
-    // Response data is already parsed as a TypeScript object
-    console.log('Response data.message: ', response.data.message);
+    taskpaneLog("sendPostRequest()", 'Response data.message: ' + response.data.message);
 
     return <POSTResponse>{ message: response.data.message, img: response.data.img };
   } catch (error) {
-    const caller = "sendPostRequest()";
-    taskpaneLog(caller + ": failed. Axios error." + error);
-    if (axios.isAxiosError(error)) {
-
-    } else {
-
-    }
-    return null; // remember last checked UID; only need to check that one once;
+    taskpaneLog("sendPostRequest()", error);
+    return null;
   }
 } 
 
@@ -1758,9 +1619,8 @@ Office.onReady(async (info) => {
   try {
     await initHTMLElements(info);
   } catch (error) {
-    const caller = "Office.onReady()";
-    taskpaneLog(caller + ": failed - caught error in initHTMLElements().");
-
+    taskpaneLog("Office.onReady()", error);
+    throw new Error("Office.onReady(): failed. Caught error from initHTMLElements()." + error);
     return false;
   }
   setTaskpaneWidth();
@@ -1768,10 +1628,8 @@ Office.onReady(async (info) => {
   try {   // It would be really weird to fail here - the constructor doesn't throw.
     msl_XMLPartMgr = new MsLilyXMLPartManager(msl_XMLURI, taskpaneLogElement);
   } catch (error) {
-    const caller = "getHTMLElementHandles()";
-    taskpaneLog(caller + ": failed. Caught error while initializing msl_XMLPartMgr." + error);
-
-    throw new Error(caller + ": failed. Caught error while initializing msl_XMLPartMgr." + error);
+    taskpaneLog("Office.onReady()", error);
+    throw new Error("Office.onReady(): failed. Caught error while initializing msl_XMLPartMgr." + error);
   }
   
   try { // this constructor throws on error
@@ -1779,14 +1637,12 @@ Office.onReady(async (info) => {
     msl_BroadcastMgr.setIncomingResponseHandler(handleIncomingResponse);
     msl_BroadcastMgr.setIncomingRequestHandler(handleIncomingRequest);
   } catch (error) {
-    const caller = "getHTMLElementHandles()";
-    taskpaneLog(caller + ": failed. Caught error while initializing msl_BroadcastMgr." + error);
-
-    throw new Error(caller + ": failed. Caught error while initializing msl_BroadcastMgr." + error);
+    taskpaneLog("Office.onReady()", error);
+    throw new Error("Office.onReady(): Caught error while initializing msl_BroadcastMgr." + error);
   }
 
   msl_AutoRender = true;
 
-  taskpaneLog("\nMsLily startup success!\n");
+  taskpaneLog("Office.onReady()", "MsLily startup success!\n");
 
 });
