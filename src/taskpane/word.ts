@@ -564,13 +564,7 @@ async function pushEditorsToXML(uid : string) : Promise<void> {
         });
     });
   } catch (error) {
-    if (error instanceof OfficeExtension.Error) {
-      const msg : string = "pushEditorsToXML() caught error: " + error.code + " " + error.message + " " + error.debugInfo;
-      console.error(msg);
-    } else {
-      const msg : string = "pushEditorsToXML() caught error: " + error;
-      console.error(msg);
-    }
+    taskpaneLog("pushEditorsToXML()", error);
   }
 }
 
@@ -582,7 +576,7 @@ async function pushEditorsToXML(uid : string) : Promise<void> {
 async function getAltTextDescriptionList() : Promise<string[]> {
 
   if (Office.context.requirements.isSetSupported("WordApiDesktop", "1.2")) {
-    taskpaneLog("getAltTextDescriptionList(): WordApiDesktop 1.2 not supported. Cannot read AltTextDescription from images.");
+    taskpaneLog("getAltTextDescriptionList()", "WordApiDesktop 1.2 not supported. Cannot read AltTextDescription from images.");
     return []; // return empty array
   }
 
@@ -618,8 +612,7 @@ async function getAltTextDescriptionList() : Promise<string[]> {
       return collated;
     });
   } catch (error) {
-    taskpaneLog("getAltTextDescriptionList(): failed - caught error in Word.run(): " + error);
-
+    taskpaneLog("getAltTextDescriptionList()", error);
     return [];
   };
  
@@ -636,8 +629,7 @@ async function fixDuplicateImageUIDs() : Promise<number> {
   try {
     listUIDText = await getAltTextDescriptionList();
   } catch (error) {
-    taskpaneLog("fixDuplicateImageUIDs(): failed - caught error awaiting getAltTextDescriptionList(): " + error);
-
+    taskpaneLog("fixDuplicateImageUIDs()", error);
     return -1;
   };
 
@@ -680,14 +672,12 @@ async function fixDuplicateImageUIDs() : Promise<number> {
       try {
         const out = await msl_XMLPartMgr.getByID(origUID); // this is slow ... unavoidable? :(
         if(!out) {
-          taskpaneLog("fixDuplicateImageUIDs(): failed because getByID() failed.");
+          taskpaneLog("fixDuplicateImageUIDs()", "failed because getByID() failed.");
           return -3;
         }
         XML = out;
       } catch (error) {
-        const caller = "fixDuplicateImageUIDs()";
-        taskpaneLog(caller + ": failed - caught error awaiting getByID().");
-
+        taskpaneLog("fixDuplicateImageUIDs()", error);
         return -2;
       };
       
@@ -720,30 +710,25 @@ async function fixDuplicateImageUIDs() : Promise<number> {
                 shape.altTextDescription = XML.id;
                 await msl_XMLPartMgr.add(XML); // catch outside Word.run()
                 await context.sync(); // catch outside Word.run()
-                taskpaneLog("Fixed Shape: " + origUID + " -> " + XML.id);
                 done = true;
               }
             }
           }
 
-          if(!done) {
-            taskpaneLog("fixDuplicateImageUIDs(): did not find image/shape duplicate to fix. Failed.");
-          }
+          if(!done)
+            taskpaneLog("fixDuplicateImageUIDs()", "did not find image/shape duplicate to fix.");
 
         });
       } catch (error) {
-        const caller = "fixDuplicateImageUIDs()";
-        taskpaneLog(caller + ": failed - caught error during Word.run().");
-
+        taskpaneLog("fixDuplicateImageUIDs()", error);
         return -3;
       };
 
       const dur = performance.now() - start;
-      taskpaneLog("Fix took " + dur + "ms");
     } // end if (this looks like a duplicate UID)
   } // end for(each UID in string[] from getAltTextDescriptionList())
 
-  taskpaneLog("fixDuplicateImageUIDs(): found " + count + " duplicates");
+  taskpaneLog("fixDuplicateImageUIDs()", "found " + count + " duplicates");
   return count;
 }
 
@@ -763,9 +748,7 @@ async function handlerSizeSelection(event : Event) : Promise<void> {
   try {
     await handlerButtonRender();
   } catch (error) {
-    const caller = "handlerSizeSelection()";
-    taskpaneLog(caller + ": failed - caught error awaiting handlerButtonRender().");
-
+    taskpaneLog("handlerSizeSelection()", error);
     return;
   }
 }
@@ -792,16 +775,14 @@ async function handlerCheckBoxRaggedRight(event : Event) : Promise<void> {
       setTextAreaContent(textareaAdvanced, newCode);
       reRender = true;
     } else {
-      taskpaneLog("handlerCheckBoxRaggedRight() caught click, but cannot find \layout section to place ragged-right. Ignoring.");
+      taskpaneLog("handlerCheckBoxRaggedRight()", "caught click, but cannot find \\layout section to place ragged-right. Ignoring.");
     }
   }
   if(reRender) {
     try {
       await handlerButtonRender();
     } catch (error) {
-      const caller = "handlerCheckBoxRaggedRight()";
-      taskpaneLog(caller + ": failed - caught error awaiting handlerButtonRender().");
-
+      taskpaneLog("handlerCheckBoxRaggedRight()", error);
       return;
     }
   } // end if(reRender)
@@ -829,9 +810,8 @@ function handlerHeadingPreviewFolding() {
 
 /** switch/case for managing tab clicks; calls setTextAreaVisiblity(name of clicked tab) */
 async function handlerTabs(event: Event): Promise<void> {
-
   if(event == null) {
-    taskpaneLog("handlerTabs() failed: incoming event details = null");
+    taskpaneLog("handlerTabs()", "failed: incoming event details = null");
     return;
   }
   const el: HTMLButtonElement | null = <HTMLButtonElement>(event.currentTarget);
@@ -842,7 +822,6 @@ async function handlerTabs(event: Event): Promise<void> {
     case "tab-docvars": setTextAreaVisibility("textarea-docvars"); break;
     default: break;
   }
-  
 }
 
 async function handlerButtonPreviewZoom(zoomIn : boolean = true) : Promise<void> {
@@ -858,20 +837,17 @@ async function handlerButtonPreviewZoom(zoomIn : boolean = true) : Promise<void>
   try {
     await handlerButtonRender();
   } catch (error) {
-    const caller = "handlerButtonPreviewZoom()";
-    taskpaneLog(caller + ": failed - caught error awaiting handlerButtonRender().");
-
+    taskpaneLog("handlerButtonPreviewZoom()", error);
   }
 }
 
-// reset the editor content
+/** reset editor content */
 function handlerButtonReset() : void {
-  // taskpaneLog("handlerReset() runs");
   setTextAreaContent(textareaSimple, msl_lyDefaultCode);
   setTextAreaContent(textareaAdvanced, msl_lyWrapperSimple);
 }
 
-/** this is called by the MsLilyTextEditor widgets when user makes edits... */
+/** called by the MsLilyTextEditor widgets when user makes edits... */
 async function cbTriggerRender() : Promise<void> {
   // actually, need to first check that a render will work.
   // server update needed: need to run lilypond to test that the code is valid
@@ -880,9 +856,7 @@ async function cbTriggerRender() : Promise<void> {
     try {
       await handlerButtonRender();
     } catch (error) {
-      const caller = "cbTriggerRender()";
-      taskpaneLog(caller + ": failed - caught error awaiting handlerButtonRender().");
-
+      taskpaneLog("cbTriggerRender()", error);
       return;
     }
     msl_AutoRender = true;
@@ -911,9 +885,7 @@ async function handlerButtonRender() : Promise<void> {
     var addedFlags = "-dresolution=" + renderBuffer.resolution;
     addedFlags += checkBoxTransparent.checked ? " -dpixmap-format=pngalpha" : "";
   } catch (error) {
-    const caller = "handlerButtonRender()";
-    taskpaneLog(caller + ": failed - caught error awaiting during init.");
-
+    taskpaneLog("handlerButtonRender()", error);
     buttonRender!.disabled = false;
     return;
   }
@@ -923,9 +895,7 @@ async function handlerButtonRender() : Promise<void> {
 
     const code : string | null = getCode();
     if(!code) {
-      const caller = "handlerButtonRender()";
-      taskpaneLog(caller + ": failed because getCode() failed.");
-
+      taskpaneLog("handlerButtonRender()", "failed because getCode() failed.");
       return;
     }
 
@@ -936,9 +906,7 @@ async function handlerButtonRender() : Promise<void> {
         resolution: JSON.stringify(renderBuffer.resolution)}
     );
   } catch (error) {
-    const caller = "handlerButtonRender()";
-    taskpaneLog(caller + ": failed - caught error awaiting sendPostRequest().");
-
+    taskpaneLog("handlerButtonRender()", error);
     buttonRender!.disabled = false;
     return;
   }
@@ -956,7 +924,7 @@ async function handlerButtonRender() : Promise<void> {
 
       // copy image into taskpane previewer
       if (!imgPreviewElement) {
-        taskpaneLog('handlerButtonRender(): Error finding image element - cannot preview', {tee: true});
+        taskpaneLog("handlerButtonRender()", "Error finding image element - cannot preview");
       }
       else {
         imgPreviewElement.src = "";
@@ -1001,8 +969,7 @@ async function insertImageAsInlinePicture(insertionPoint : Word.Range, uid : str
     await context.sync();
     img.select(Word.SelectionMode.select); // sets image as selected, removes highlight (just pic w/ handles)
   } catch (error) {
-    const caller = "insertImageAsInlinePicture()";
-    taskpaneLog(caller + ": failed - caught error during initial insertion.");
+    taskpaneLog("insertImageAsInlinePicture()", error);
 
     return false;
   }
