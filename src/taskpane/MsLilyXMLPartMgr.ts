@@ -153,7 +153,7 @@ export default class MsLilyXMLPartManager {
   public async add(node : MsLilyXMLPartNode): Promise<boolean> {
 
     if (!node.id) {
-      this.taskpaneLog("add(node): failed - node.id is null, cannot add.");
+      this.taskpaneLog("add()", "failed. Incoming node.id is null, cannot add.");
       return false;
     }
 
@@ -188,8 +188,7 @@ export default class MsLilyXMLPartManager {
         } 
       }); // end Word.run()
     } catch (error) {
-      this.taskpaneLog("add(node): failed - caught error in Word.run().");
-      this.logError("add()", error);
+      this.taskpaneLog("add()", error);
       return false;
     }
     return true;
@@ -211,8 +210,7 @@ export default class MsLilyXMLPartManager {
         return true;
       });
     } catch (error) {
-      this.taskpaneLog("deleteByID(): failed - caught error in Word.run().");
-      this.logError("deleteByID()", error);
+      this.taskpaneLog("deleteByID()", error);
       return false;
     }
   }
@@ -229,14 +227,12 @@ export default class MsLilyXMLPartManager {
         if (part.isNullObject)
           return true;
 
-        this.taskpaneLog("deleting.");
         part.delete();
         await context.sync();
         return true;
       });
     } catch (error) {
-      this.taskpaneLog("deleteAll(): failed - caught error in Word.run().");
-      this.logError("deleteAll()", error);
+      this.taskpaneLog("deleteAll()", error);
       return false;
     }
   } // end deleteAll()
@@ -264,12 +260,11 @@ export default class MsLilyXMLPartManager {
         const XPathString = `count(//wp:docPr[@descr='${this.escapeStringToXML(id)}' and not(ancestor::mc:Fallback)])`;
         const count = d.evaluate(XPathString, d, NSResolver, XPathResult.NUMBER_TYPE, null).numberValue;
 
-        this.taskpaneLog("countDuplicates(): found " + count + " images w/ id " + id);
+        this.taskpaneLog("countDuplicates()", "found " + count + " images w/ id " + id);
         return count;
       });
     } catch (error) {
-      this.taskpaneLog("countDuplicates(): failed - caught error in Word.run().");
-      this.logError("countDuplicates()", error);
+      this.taskpaneLog("countDuplicates()", error);
       return -99;
     }
   } // end countDuplicates()
