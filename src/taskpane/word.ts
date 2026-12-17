@@ -130,6 +130,8 @@ var renderBuffer = <RenderBuffer>{
 
 //// Constants
 
+const msl_MaxLogSize = 20000;
+
 const msl_lyDefaultCode =
 `% Type lilypond text here.
 % see www.lilypond.org
@@ -229,9 +231,7 @@ async function initHTMLElements(info : any): Promise<void> {
     headingIconPreview = getElement<HTMLDivElement>("#heading-icon-img-preview");
     
   } catch (error) {
-    const caller = "initHTMLElements()";
-    taskpaneLog(caller + ": failed. Caught error from getElement().");
-    logError(caller, error);
+    taskpaneLog("initHTMLElements()", error);
     throw error;
   }
 
@@ -286,7 +286,7 @@ async function initHTMLElements(info : any): Promise<void> {
     } else {
       buttonReplace.hidden = true;
       checkBoxPageAttach.disabled = true;
-      taskpaneLog("page-attach and replace work on Word Desktop; not yet on Word for Web.");
+      taskpaneLog("initHTMLElements()", "page-attach and replace work on Word Desktop; not yet on Word for Web.");
     }
     if (info.host != Office.HostType.Word) {
       taskpaneLog("Running in bare browser. This won't work nicely.", {tee : true});
@@ -295,7 +295,7 @@ async function initHTMLElements(info : any): Promise<void> {
 
     // Dev things
     if (process.env.NODE_ENV === "development") {
-      taskpaneLog("\n" + navigator.userAgent);    
+      taskpaneLog("", navigator.userAgent);    
       // taskpaneLog("apiToken = " + apiToken);
 
       var e = getElement<HTMLButtonElement>("#button-deleteAllXML");
@@ -307,9 +307,7 @@ async function initHTMLElements(info : any): Promise<void> {
     }
 
   } catch (error) {
-    const caller = "initHTMLElements()";
-    taskpaneLog(caller + ": failed. Caught error while initializing elements.");
-    logError(caller, error);
+    taskpaneLog("initHTMLElements()", error);
     throw error;
   }
 
@@ -318,8 +316,7 @@ async function initHTMLElements(info : any): Promise<void> {
       (registrationResult) => {
         if(registrationResult.status === Office.AsyncResultStatus.Failed) {
           const caller = "initHTMLElements()";
-          taskpaneLog(caller + ": failed. Error registering selection event listener: " + registrationResult.error?.message);
-          logError(caller, registrationResult.error?.message);
+          taskpaneLog("initHTMLElements()",  ": failed. Error registering selection event listener: " + registrationResult.error?.message);
           throw new Error(caller + " failed because document.addHandlerAsync() failed.");
         }
       });
@@ -366,77 +363,9 @@ async function initHTMLElements(info : any): Promise<void> {
     });
 
   } catch (error) {
-    const caller = "initHTMLElements()";
-    taskpaneLog(caller + ": failed. Caught error while initializing document-level handlers.");
-    logError(caller, error);
+    taskpaneLog("initHTMLElements()", ": failed. Caught error while initializing document-level handlers.");
     throw error;
   }     
-  
- /* window.addEventListener("beforeUnload", () => {
-    // load countActiveTaskpanes from localbrowser.storage
-    const rawData : string | null = localStorage.getItem(msl_StorageKeyCountTaskpanes);
-    if(rawData) {
-      var count : number = JSON.parse(rawData);
-
-      console.log("handlerUnload() runs; at read, count = " + count);
-
-      if(count > 0) {
-        count--;
-        if(count > 0)
-          localStorage.setItem(msl_StorageKeyCountTaskpanes, JSON.stringify(count));
-        else {
-           console.log("handlerUnload(): called manager to clear clipboard.")
-        }
-      } else {
-        // count <= 0, which is bad.
-        console.log("handlerUnload(): rec'd count = " + count + ". Aborting");
-      }
-    } else {
-      console.log("handlerUnload() rec'd no data from localStorage. Aborting.");
-    }
-  });//*/
-
-  /* var pKey = Office.context.partitionKey
-  if(pKey) {
-    taskpaneLog("Partition Key is valid - yay!")
-
-    // get data from local storage ... if possible.
-    const v = localStorage.getItem(pKey+"clipboard");
-    if(v) {
-      taskpaneLog("clipboard data: " + v)
-    } else {
-      taskpaneLog("v undefined or null ... trying to push into localStorage.");
-      localStorage.setItem(pKey+"clipboard", "hello world")
-    }
-  } else {
-    taskpaneLog("no partition key found. trying to push ...");
-    pKey = "MsLily";
-    // get data from local storage ... if possible.
-    const v = localStorage.getItem(pKey+"clipboard");
-    if(v) {
-      taskpaneLog("clipboard data: " + v)
-      localStorage.removeItem(pKey+"clipboard");
-    } else {
-      taskpaneLog("v undefined or null ... trying to push into localStorage.");
-      localStorage.setItem(pKey+"clipboard", "hello world")
-    }
-    
-    const fn = localStorage.getItem(pKey+"FileOne");
-    if(fn) {
-      taskpaneLog("found fn.");
-      taskpaneLog("fn = " + fn);
-      localStorage.removeItem(pKey+"FileOne");
-    } else {
-      taskpaneLog("Setting fn");
-      const foo = Office.context.document.url;
-      localStorage.setItem(pKey+"FileOne", foo);
-    } */
-
-  
-  /*textareaSimple.addEventListener("keyup", (event: KeyboardEvent) => {
-    taskpaneLog("Ctrl/Key/Code = " + event.ctrlKey + "/" + event.key + "/" + event.code);
-  });*/
-
 }
 
 /**
@@ -451,28 +380,17 @@ async function initHTMLElements(info : any): Promise<void> {
  * @param tee - optional; copy msg to console.log()
  * 
  */
-function taskpaneLog(msg: string, { verbosity = 5, tee = false }: { verbosity?: any; tee?: boolean } = {}) : void {
-  try {
-    if(tee) console.log(msg); // duplicate to console
-    if ((!taskpaneLogElement)||(verbosity < logVerbosity)) return; // nothing to do
+function taskpaneLog(where : string, msg: any): void {
+    const out = (msg instanceof OfficeExtension.Error
+        ? `MsLilyXMLPartManager::${where}: ${msg.code}: ${msg.message} ${JSON.stringify(msg.debugInfo)}`
+        : `MsLilyXMLPartManager::${where}: ${String(msg)}`);
 
-    taskpaneLogElement.value += msg + "\n"; // append text
-    taskpaneLogElement.scrollTop = taskpaneLogElement.scrollHeight; // snap to newest content
+    console.log(out);
 
-  } catch (error) {
-    // swallow/ignore ... this fxn may be called during clalbacks, so we can't fail
+    const e = taskpaneLogElement;
+    e.value = (e.value + `${out}\n`).slice(-msl_MaxLogSize);
+    e.scrollTop = e.scrollHeight;
   }
-}
-
-/** log error; handles unknown thrown error object */
-function logError(where: string, error: unknown): void {
-  const msg = "Caught error: " +
-    (error instanceof OfficeExtension.Error
-      ? `${where}: ${error.code}: ${error.message} ${JSON.stringify(error.debugInfo)}`
-      : `${where}: ${String(error)}`);
-  taskpaneLog(msg);
-  console.error(msg);
-}
 
 /** Kudos to GeeksForGeeks. Adapted from:
  * https://www.geeksforgeeks.org/javascript/how-to-wait-n-seconds-in-javascript/
@@ -522,40 +440,37 @@ function getPNGDimensions(binaryData : string) : boolean {
         // ... but let's not. Parsing the header means code to write, check and maintain.
         // Shortcut: we store the handlerButtonRender() render resolution in renderBuffer.resolution.
   
-        taskpaneLog("getPNGDimensions(): PNG dimensions read: " + renderBuffer.shapeOptions.widthPixels + " x " + renderBuffer.shapeOptions.heightPixels);
+        taskpaneLog("getPNGDimensions()", "PNG dimensions read: " + renderBuffer.shapeOptions.widthPixels + " x " + renderBuffer.shapeOptions.heightPixels);
 
         return true;
 
       } else {
-        taskpaneLog("getPNGDimensions(): IHDR chunk incorrect. False.");
+        taskpaneLog("getPNGDimensions()", "IHDR chunk incorrect. False.");
       }
     } else {
-      taskpaneLog("getPNGDimensions(): header signature incorrect. False.");
+      taskpaneLog("getPNGDimensions()", "header signature incorrect. False.");
     }
   } else { // binaryData too short for PNG
-    taskpaneLog("getPNGDimensions(): incoming data too short for PNG. False.");
+    taskpaneLog("getPNGDimensions()", "incoming data too short for PNG. False.");
   }
   return false;
 }
 
-/** generate new UID using msl_VarNameHead + crypto.randomUUID() */
+/** generate new MsLily image UID */
 function getNewImageTag(): string {
   return msl_VarNameHead + crypto.randomUUID();
 }
 
-/** if possible, set taskpane width (requires TaskPaneApi 1.1) */
+/** set taskpane width (requires TaskPaneApi 1.1) */
 function setTaskpaneWidth() : void {
-  // Set TaskPane width (knock on wood...)
-  // Check if the host application supports TaskPaneApi 1.1
-  if (Office.context.requirements.isSetSupported('TaskPaneApi', '1.1')) {
-    try {
-      Office.extensionLifeCycle.taskpane.setWidth(msl_taskpaneWidth);
-    } catch (error) {
-      console.error('setTaskpaneWidth(): failed. Caught error when setting taskpane width:', error);
-    }
-  } else {
-    console.warn('setTaskpaneWidth(): Cannot set taskpane width - TaskPaneApi 1.1 not supported.');
+  if(!Office.context.requirements.isSetSupported('TaskPaneApi', '1.1')) {
+    taskpaneLog("setTaskpaneWidth()", "TaskPaneApi 1.1 unsupported; cannot set taskpane width.");
   }
+  else try {
+    Office.extensionLifeCycle.taskpane.setWidth(msl_taskpaneWidth);
+    } catch (error) {
+      taskpaneLog("setTaskpaneWidth()", error);
+    }
 }
 
 /**
@@ -585,7 +500,7 @@ async function setTextAreaVisibility(visibleArea: string = "textarea-simple") : 
   }
 
   if(!validTextArea) {
-    taskpaneLog(visibleArea + "is not a valid element. Ignoring request.");
+    taskpaneLog("setTextAreaVisibility()", visibleArea + "is not a valid element. Ignoring request.");
     return;
   }
 
@@ -613,9 +528,7 @@ async function setTextAreaContent(el : MsLilyTextArea, text : string) : Promise<
   try {
     await el.setValue(text);
   } catch (error) {
-    const caller = "setTextAreaContent()";
-    taskpaneLog(caller + " caught error from MsLilyTextArea::setValue(): " + error);
-    logError(caller, error);
+    taskpaneLog("setTextAreaContent()", error);
   }
 }
 
@@ -641,7 +554,6 @@ function isMsLilyUID(uid : string | null) : boolean {
 /** read editors, push into XML as belonging to uid */
 async function pushEditorsToXML(uid : string) : Promise<void> {
   // store editor panel code in customXMLPart:
-  taskpaneLog("Pushing editor code to " + uid);
   try {
     await Word.run(async (context) => {
       await msl_XMLPartMgr.add(<MsLilyXMLPartNode>{
@@ -707,7 +619,7 @@ async function getAltTextDescriptionList() : Promise<string[]> {
     });
   } catch (error) {
     taskpaneLog("getAltTextDescriptionList(): failed - caught error in Word.run(): " + error);
-    logError("getAltTextDescriptionList()", error);
+
     return [];
   };
  
@@ -725,7 +637,7 @@ async function fixDuplicateImageUIDs() : Promise<number> {
     listUIDText = await getAltTextDescriptionList();
   } catch (error) {
     taskpaneLog("fixDuplicateImageUIDs(): failed - caught error awaiting getAltTextDescriptionList(): " + error);
-    logError("fixDuplicateImageUIDs()", error);
+
     return -1;
   };
 
@@ -775,7 +687,7 @@ async function fixDuplicateImageUIDs() : Promise<number> {
       } catch (error) {
         const caller = "fixDuplicateImageUIDs()";
         taskpaneLog(caller + ": failed - caught error awaiting getByID().");
-        logError(caller, error);
+
         return -2;
       };
       
@@ -822,7 +734,7 @@ async function fixDuplicateImageUIDs() : Promise<number> {
       } catch (error) {
         const caller = "fixDuplicateImageUIDs()";
         taskpaneLog(caller + ": failed - caught error during Word.run().");
-        logError(caller, error);
+
         return -3;
       };
 
@@ -853,7 +765,7 @@ async function handlerSizeSelection(event : Event) : Promise<void> {
   } catch (error) {
     const caller = "handlerSizeSelection()";
     taskpaneLog(caller + ": failed - caught error awaiting handlerButtonRender().");
-    logError(caller, error);
+
     return;
   }
 }
@@ -889,7 +801,7 @@ async function handlerCheckBoxRaggedRight(event : Event) : Promise<void> {
     } catch (error) {
       const caller = "handlerCheckBoxRaggedRight()";
       taskpaneLog(caller + ": failed - caught error awaiting handlerButtonRender().");
-      logError(caller, error);
+
       return;
     }
   } // end if(reRender)
@@ -948,7 +860,7 @@ async function handlerButtonPreviewZoom(zoomIn : boolean = true) : Promise<void>
   } catch (error) {
     const caller = "handlerButtonPreviewZoom()";
     taskpaneLog(caller + ": failed - caught error awaiting handlerButtonRender().");
-    logError(caller, error);
+
   }
 }
 
@@ -970,7 +882,7 @@ async function cbTriggerRender() : Promise<void> {
     } catch (error) {
       const caller = "cbTriggerRender()";
       taskpaneLog(caller + ": failed - caught error awaiting handlerButtonRender().");
-      logError(caller, error);
+
       return;
     }
     msl_AutoRender = true;
@@ -1001,7 +913,7 @@ async function handlerButtonRender() : Promise<void> {
   } catch (error) {
     const caller = "handlerButtonRender()";
     taskpaneLog(caller + ": failed - caught error awaiting during init.");
-    logError(caller, error);
+
     buttonRender!.disabled = false;
     return;
   }
@@ -1013,7 +925,7 @@ async function handlerButtonRender() : Promise<void> {
     if(!code) {
       const caller = "handlerButtonRender()";
       taskpaneLog(caller + ": failed because getCode() failed.");
-      logError(caller, "failed because getCode() failed.");
+
       return;
     }
 
@@ -1026,7 +938,7 @@ async function handlerButtonRender() : Promise<void> {
   } catch (error) {
     const caller = "handlerButtonRender()";
     taskpaneLog(caller + ": failed - caught error awaiting sendPostRequest().");
-    logError(caller, error);
+
     buttonRender!.disabled = false;
     return;
   }
@@ -1091,7 +1003,7 @@ async function insertImageAsInlinePicture(insertionPoint : Word.Range, uid : str
   } catch (error) {
     const caller = "insertImageAsInlinePicture()";
     taskpaneLog(caller + ": failed - caught error during initial insertion.");
-    logError(caller, error);
+
     return false;
   }
 
@@ -1105,7 +1017,7 @@ async function insertImageAsInlinePicture(insertionPoint : Word.Range, uid : str
     } catch (error) {
       const caller = "insertImageAsInlinePicture()";
       taskpaneLog(caller + ": failed - caught error adjusting img.range().font.position.");
-      logError(caller, error);
+
       return false;
     } 
   } else {
@@ -1187,7 +1099,7 @@ async function insertImageAsShape(insertionPoint : Word.Range, uid : string) : P
     } catch (error) {
       const caller = "insertImageAsShape()";
       taskpaneLog(caller + ": failed - caught error during insert.");
-      logError(caller, error);
+
     } 
   } else {
     taskpaneLog("insertImageAsShape(): getPNGDimensions() failed. Invalid image data; not inserting.");
@@ -1224,7 +1136,7 @@ async function handlerButtonInsert(): Promise<void> {
     } catch (error) {
       const caller = "handlerButtonInsert()";
       taskpaneLog(caller + ": failed - caught error awaiting handlerButtonRender().");
-      logError(caller, error);
+
       return;
     }
   } 
@@ -1257,7 +1169,7 @@ async function handlerButtonInsert(): Promise<void> {
   } catch (error) {
       const caller = "handlerButtonInsert()";
       taskpaneLog(caller + ": failed - caught error during Word.run().");
-      logError(caller, error);
+
       return;
     }
 } // end handlerButtonInsert()
@@ -1364,7 +1276,7 @@ async function handlerButtonReplace(): Promise<void> {
   } catch (error) {
     const caller = "handlerButtonReplace()";
     taskpaneLog(caller + ": failed - caught error during Word.run().");
-    logError(caller, error);
+
     return;
   }
 }
@@ -1378,7 +1290,7 @@ async function handlerButtonDeleteAllXML(): Promise<void> {
   } catch (error) {
     const caller = "handlerButtonDeleteAllXML()";
     taskpaneLog(caller + ": failed - caught error awaiting msl_XMLPartMgr.deleteAll().");
-    logError(caller, error);
+
     return;
   }
 }
@@ -1429,7 +1341,7 @@ async function handlerButtonLocalBrowserItemsShow(this: GlobalEventHandlers, ev:
   } catch (error) {
     const caller = "handlerButtonLocalBrowserItemsShow()";
     taskpaneLog(caller + ": failed - caught error awaiting Word.run().");
-    logError(caller, error);
+
     return;
   }
 }*/
@@ -1442,7 +1354,7 @@ async function handlerFindDuplicateUIDs(): Promise<void> {
   } catch (error) {
     const caller = "handlerButtonRender()";
     taskpaneLog(caller + ": failed - caught error awaiting fixDuplicateImageUIDs().");
-    logError(caller, error);
+
     return;
   }
   const end = performance.now();
@@ -1465,7 +1377,7 @@ async function handlerCountDuplicates(this: GlobalEventHandlers, ev: PointerEven
   } catch (error) {
     const caller = "handlerCountDuplicates()";
     taskpaneLog(caller + ": failed - caught error awaiting Word.run().");
-    logError(caller, error);
+
     return;
   }
 
@@ -1500,7 +1412,7 @@ async function handleIncomingRequest(data : MsLilyBroadcastDataRequest) : Promis
   } catch (error) {
     const caller = "handleIncomingRequest()";
     taskpaneLog(caller + ": failed - caught error awaiting Word.run().");
-    logError(caller, error);
+
     return;
   }
 }
@@ -1526,7 +1438,7 @@ async function handleIncomingResponse(data : MsLilyBroadcastDataResponse) : Prom
   } catch (error) {
     const caller = "handleIncomingResponse()";
     taskpaneLog(caller + ": failed - caught error awaiting Word.run().");
-    logError(caller, error);
+
     return;
   }
 }
@@ -1545,7 +1457,7 @@ async function requestData(imgUID : string, timeout : number = 500) : Promise<bo
   } catch (error) {
     const caller = "requestData()";
     taskpaneLog(caller + ": failed. msl_BroadcastMgr.postRequest() threw.");
-    logError(caller, error);
+
     return false;
   }
 
@@ -1562,7 +1474,7 @@ async function requestData(imgUID : string, timeout : number = 500) : Promise<bo
     } catch (error) {
       const caller = "requestData()";
       taskpaneLog(caller + ": failed; caught error awaiting sleep().");
-      logError(caller, error);
+
       return false;
     }    
 
@@ -1586,7 +1498,7 @@ async function getSelectedImageUID(context : Word.RequestContext, newUID : strin
   } catch (error) {
     const caller = "getSelectedImageUID()";
     taskpaneLog(caller + ": failed. API check threw.");
-    logError(caller, error);
+
     return null;
   }  
 
@@ -1610,7 +1522,7 @@ async function getSelectedImageUID(context : Word.RequestContext, newUID : strin
     } catch (error) {
       const caller = "getSelectedImageUID()";
       taskpaneLog(caller + ": failed. Caught error working with ShapeCollection.");
-      logError(caller, error);
+
       return null;
     }
   } else { // word online solution. This is not adequate - it misses floating shapes :( Need to search OOXML instead.
@@ -1633,7 +1545,7 @@ async function getSelectedImageUID(context : Word.RequestContext, newUID : strin
     } catch (error) {
       const caller = "getSelectedImageUID()";
       taskpaneLog(caller + ": failed. Caught error working with InlinePictureCollection.");
-      logError(caller, error);
+
       return null;
     }      
   }
@@ -1680,7 +1592,7 @@ async function handlerEventSelectionChange(eventArgs: Office.DocumentSelectionCh
     } catch (error) {
       const caller = "handlerEventSelectionChange()";
       taskpaneLog(caller + ": failed. Caught error from msl_XMLPartMgr.getByID().");
-      logError(caller, error);
+
       return false;
     }
     
@@ -1691,7 +1603,7 @@ async function handlerEventSelectionChange(eventArgs: Office.DocumentSelectionCh
     } catch (error) {
       const caller = "handlerEventSelectionChange()";
       taskpaneLog(caller + ": failed. Caught error in await msl_BroadcastMgr.ping()");
-      logError(caller, error);
+
       return false;
     }
     if(siblingPanelCount > 0) {
@@ -1719,7 +1631,7 @@ async function handlerEventSelectionChange(eventArgs: Office.DocumentSelectionCh
   }).catch(function (error) {
       const caller = "handlerEventSelectionChange()";
       taskpaneLog(caller + ": failed. Caught error.");
-      logError(caller, error);
+
       return false;
   }); // end Word.run()
 
@@ -1759,7 +1671,7 @@ async function adjustRenderSize() : Promise<void>  {
   } catch (error) {
     const caller = "adjustRenderSize()";
     taskpaneLog(caller + ": failed. Caught error.");
-    logError(caller, error);
+
     return;
   }    
 }
@@ -1781,7 +1693,7 @@ async function adjustLineWidth(): Promise<void>  {
   } catch (error) {
     const caller = "adjustLineWidth()";
     taskpaneLog(caller + ": failed. Caught error while checking API.");
-    logError(caller, error);
+
     return;
   }
 
@@ -1818,7 +1730,7 @@ async function adjustLineWidth(): Promise<void>  {
   } catch (error) {
     const caller = "adjustLineWidth()";
     taskpaneLog(caller + ": failed. Caught error while making code adjustment.");
-    logError(caller, error);
+
     return;
   }
 }
@@ -1834,7 +1746,7 @@ function getCode(): string | null {
   } catch (error) {
     const caller = "getCode()";
     taskpaneLog(caller + ": failed. Caught error.");
-    logError(caller, error);
+
     return null;
   }
 }
@@ -1860,9 +1772,9 @@ async function sendPostRequest(url: string, data: POSTData): Promise<POSTRespons
     const caller = "sendPostRequest()";
     taskpaneLog(caller + ": failed. Axios error." + error);
     if (axios.isAxiosError(error)) {
-      logError(caller, 'failed. Axios Error status:' + error.response?.status);
+
     } else {
-      logError(caller, ": failed. Axios error." + error);
+
     }
     return null; // remember last checked UID; only need to check that one once;
   }
@@ -1881,7 +1793,7 @@ Office.onReady(async (info) => {
   } catch (error) {
     const caller = "Office.onReady()";
     taskpaneLog(caller + ": failed - caught error in initHTMLElements().");
-    logError(caller, error);
+
     return false;
   }
   setTaskpaneWidth();
@@ -1891,7 +1803,7 @@ Office.onReady(async (info) => {
   } catch (error) {
     const caller = "getHTMLElementHandles()";
     taskpaneLog(caller + ": failed. Caught error while initializing msl_XMLPartMgr." + error);
-    logError(caller, error);
+
     throw new Error(caller + ": failed. Caught error while initializing msl_XMLPartMgr." + error);
   }
   
@@ -1902,7 +1814,7 @@ Office.onReady(async (info) => {
   } catch (error) {
     const caller = "getHTMLElementHandles()";
     taskpaneLog(caller + ": failed. Caught error while initializing msl_BroadcastMgr." + error);
-    logError(caller, error);
+
     throw new Error(caller + ": failed. Caught error while initializing msl_BroadcastMgr." + error);
   }
 
