@@ -303,13 +303,7 @@ async function initHTMLElements(info : any): Promise<void> {
         e.style.visibility = "visible";
 
       e = getElement<HTMLButtonElement>("#button-getXML");
-        e.onclick = () => {
-          try {
-            msl_XMLPartMgr.getXML();
-          } catch (error) {
-            taskpaneLog("Caught error from msl_XMLPartMgr.getXML().");
-          }
-        };
+        e.onclick = handlerButtonGetXML;
     }
 
   } catch (error) {
@@ -772,7 +766,12 @@ async function fixDuplicateImageUIDs() : Promise<number> {
 
       var XML : MsLilyXMLPartNode;
       try {
-        XML = await msl_XMLPartMgr.getByID(origUID); // this is slow ... unavoidable? :(
+        const out = await msl_XMLPartMgr.getByID(origUID); // this is slow ... unavoidable? :(
+        if(!out) {
+          taskpaneLog("fixDuplicateImageUIDs(): failed because getByID() failed.");
+          return -3;
+        }
+        XML = out;
       } catch (error) {
         const caller = "fixDuplicateImageUIDs()";
         taskpaneLog(caller + ": failed - caught error awaiting getByID().");
@@ -1040,7 +1039,6 @@ async function handlerButtonRender() : Promise<void> {
       textareaSimple.getTextArea()!.style.outline = "none"; // override browser border style
 
     } else {
-      taskpaneLog("Render success!", {tee:true});
       textareaSimple.getTextArea()!.style.borderColor = "black";
       textareaSimple.getTextArea()!.style.outline = ""; // let browser manage border style
 
@@ -1385,6 +1383,20 @@ async function handlerButtonDeleteAllXML(): Promise<void> {
   }
 }
 
+/* DEV/DEBUG: dump doc XML to console. */
+async function handlerButtonGetXML(): Promise<void> {
+  try {
+    const out = await msl_XMLPartMgr.getXML();
+    if(out)
+      taskpaneLog(out);
+    else
+      taskpaneLog("handlerButtonGetXML(): msl_XMLPartMgr.getXML() returned null.");
+  } catch (error) {
+    taskpaneLog("Caught error from msl_XMLPartMgr.getXML()." + error);
+  }
+  return;
+}
+
 /**
  * peek the browser's copy/paste buffer
 */
@@ -1641,68 +1653,68 @@ async function getSelectedImageUID(context : Word.RequestContext, newUID : strin
 */
 async function handlerEventSelectionChange(eventArgs: Office.DocumentSelectionChangedEventArgs) : Promise<void> {
   
-  // taskpaneLog("handlerEventSelectionChange() starts");
-
-  // .catch() at bottom
-  let success : boolean | undefined = await Word.run(async (context) => {
+  let success = await Word.run(async (context) => {
 
     // get MsLily image UID (if that's what is selected ...)
-    const imgUID = await getSelectedImageUID(context);
-    if(imgUID) {
-
-      //option 1: we have the code already, stored in doc XML:
-      var node : MsLilyXMLPartNode;
-      try {
-        node = await msl_XMLPartMgr.getByID(imgUID);
-      } catch (error) {
-        const caller = "handlerEventSelectionChange()";
-        taskpaneLog(caller + ": failed. Caught error from msl_XMLPartMgr.getByID().");
-        logError(caller, error);
-        return;
+    var imgUID;
+    try {
+      imgUID = await getSelectedImageUID(context);
+      if(!imgUID) {
+        taskpaneLog("handlerEventSelectionChange(): getSelectedImageUID() returned null");
+        return false;
       }
-
+    } catch (error) {
+      const caller = "handlerEventSelectionChange()";
+      taskpaneLog(caller + ": failed. Caught error from msl_XMLPartMgr.getByID().");
+      return false;
+    }
+      
+    //option 1: we have the code in doc XML:
+    var node : MsLilyXMLPartNode;
+    try {
+      node = await msl_XMLPartMgr.getByID(imgUID);
       if(!node.isNullObject) {
-        // taskpaneLog("handlerEventSelectionChange() found MsLily image metadata.");
-
         setTextAreaContent(textareaSimple, node.codeSimple ?? "");
         setTextAreaContent(textareaAdvanced, node.codeAdvanced ?? "");
         return true;
-
-      } else {
-        // option 2: don't have the code; could be pasted image - query other open panes/docs for code
-        var siblingPanelCount : number;
-
-        try {
-          siblingPanelCount = await msl_BroadcastMgr!.ping(500); // ping: update panels count (non-blocking)
-        } catch (error) {
-          const caller = "handlerEventSelectionChange()";
-          taskpaneLog(caller + ": failed. Caught error in await msl_BroadcastMgr.ping()");
-          logError(caller, error);
-          return false;
-        }
-
-        if(siblingPanelCount > 0) {
-          taskpaneLog("handlerEventSelectionChange(): Querying sibling panes for metadata.");
-          
-          // broadcast request. Response handler will take care of loose ends.
-          const found = await requestData(imgUID!);
-          if(found)
-            return true;
-
-          taskpaneLog("  timeout: matching code not found. Displaying error message.");
-          const dialogURL = new URL("commands.html", window.location.href).toString();
-          if (Office.context.requirements.isSetSupported("DialogApi")) {
-            Office.context.ui.displayDialogAsync(dialogURL, { height: 20, width: 10, displayInIframe: true });
-          } else {
-            taskpaneLog("handlerEventSelectionChange(): cannot display dialog; DialogApi not supported.");
-            return false;
-          }
-
-        } else {
-          taskpaneLog("handlerEventSelectionChange(): image found, code missing, no other panes found.");
-          return false;
-        }
       }
+    } catch (error) {
+      const caller = "handlerEventSelectionChange()";
+      taskpaneLog(caller + ": failed. Caught error from msl_XMLPartMgr.getByID().");
+      logError(caller, error);
+      return false;
+    }
+    
+    // option 2: not in local doc XML; could be pasted image - query other open panes/docs for code
+    var siblingPanelCount : number;
+    try {
+      siblingPanelCount = await msl_BroadcastMgr!.ping(500); // ping: update panels count (non-blocking)
+    } catch (error) {
+      const caller = "handlerEventSelectionChange()";
+      taskpaneLog(caller + ": failed. Caught error in await msl_BroadcastMgr.ping()");
+      logError(caller, error);
+      return false;
+    }
+    if(siblingPanelCount > 0) {
+      taskpaneLog("handlerEventSelectionChange(): Querying sibling panes for metadata.");
+      
+      // broadcast request. Response handler will take care of loose ends.
+      const found = await requestData(imgUID);
+      if(found)
+        return true;
+
+      taskpaneLog("  timeout: matching code not found. Displaying error message.");
+      const dialogURL = new URL("commands.html", window.location.href).toString();
+      if (Office.context.requirements.isSetSupported("DialogApi")) {
+        Office.context.ui.displayDialogAsync(dialogURL, { height: 20, width: 10, displayInIframe: true });
+      } else {
+        taskpaneLog("handlerEventSelectionChange(): cannot display dialog; DialogApi not supported.");
+        return false;
+      }
+
+    } else {
+      taskpaneLog("handlerEventSelectionChange(): image found, code missing, no other panes found.");
+      return false;
     }
     
   }).catch(function (error) {
@@ -1713,10 +1725,8 @@ async function handlerEventSelectionChange(eventArgs: Office.DocumentSelectionCh
   }); // end Word.run()
 
   if(success) {
-    // taskpaneLog("handlerEventSelectionChange() ends [success = true]");
     buttonReplace!.disabled = false;
   } else {
-    // taskpaneLog("handlerEventSelectionChange() ends [success = false]");
     buttonReplace!.disabled = true;
   }
 }

@@ -69,7 +69,7 @@ export default class MsLilyXMLPartManager {
     this.taskpaneLogElement = taskpaneLogElement;
   }
 
-  /** for this object's namespace, return full XML as text */
+  /** for this object's namespace, return raw XML as text */
   public async getXML(): Promise<string | null> {
     try {
       return await Word.run(async (context) => {       
@@ -95,58 +95,41 @@ export default class MsLilyXMLPartManager {
     }
   }
 
-  /** print matching XML content, return XMLPartNode object; on error, returns XMLPartNode.isNullObject = true */
-  public async getByID(id : string): Promise<MsLilyXMLPartNode> {
-    
-    var r : MsLilyXMLPartNode = {
-      id : null,
-      namespace : null,
-      codeAdvanced : null,
-      codeSimple : null,
-      isNullObject : true
-    };
-
+  /** get matching content from customXMLPart */
+  public async getByID(id : string): Promise<MsLilyXMLPartNode | null> {
     try {
-      await Word.run(async (context) => {
+      const xmlText = await this.getXML();
+      if (!xmlText) { 
+        this.taskpaneLog("getByID()", "getXML() returned null.");
+        return null;
+      }
 
-        const parts = context.document.customXmlParts
-          .getByNamespace(this.namespace)
-          .getOnlyItemOrNullObject();
-        await context.sync();
+      const p = new DOMParser();
+      const d = p.parseFromString(xmlText, "text/xml");
+      if (d.querySelector("parsererror")) {
+        this.taskpaneLog("getByID()", "DOMParser.parseFromString() returned error. Cannot parse XML.");
+        return null;
+      }
 
-        if (parts.isNullObject) return;
+      const node = Array.from(d.getElementsByTagName("*"))
+        .find(el => el.getAttribute("id") === id);
+      if (!node) {
+        this.taskpaneLog("getByID()", "no matches for ID.");
+        return null;
+      }
 
-        const xmlText = parts.getXml();
-        await context.sync();
-        if (!xmlText) { 
-          this.taskpaneLog("getByID()", "no XML found.");
-          return;
-        }
-
-        const p = new DOMParser();
-        const d = p.parseFromString(xmlText.value, "text/xml");
-        if (!d) {
-          this.taskpaneLog("getByID()", "DOMParser.parseFromString() returned null. Cannot parse XML.");
-          return;
-        }
-
-        const nodes = d.querySelectorAll("[id=\"" + id + "\"]");
-        if (nodes.length < 1) {
-          this.taskpaneLog("getByID()", "no matches for ID.");
-          return;
-        }
-
-        r.id = nodes[0].getAttribute("id");
-        r.codeSimple = this.deescapeStringFromXML(nodes[0].childNodes[0].textContent ?? "");
-        r.codeAdvanced = this.deescapeStringFromXML(nodes[0].childNodes[1].textContent ?? "");      
-        r.namespace = nodes[0].getAttribute("xmlns");
-        r.isNullObject = false;
-      });
+      const [simple, adv] = Array.from(node.children);
+      return {
+        id,
+        codeSimple: simple?.textContent ?? "",
+        codeAdvanced: adv?.textContent ?? "",
+        namespace: node.namespaceURI,
+        isNullObject: false
+      }
     } catch (error) {
       this.taskpaneLog("getByID(node)", error);
+      return null;
     }
-
-    return r;
   }
    
   // add node to CustomXMLPart
@@ -179,8 +162,19 @@ export default class MsLilyXMLPartManager {
           } else { // Word on Web (intermittently fails part.insertElement())
             const xmlResult = part.getXml();
             await context.sync();
+
             const doc = new DOMParser().parseFromString(xmlResult.value, "application/xml");
+            if(doc.querySelector("parsererror")) {
+              this.taskpaneLog("add()", "Error parsing document XML; existing XML could not be parsed!");
+              return false;
+            }
+            
             const frag = new DOMParser().parseFromString(XMLItem, "application/xml");
+            if(frag.querySelector("parsererror")) {
+              this.taskpaneLog("add()", "Error parsing XMLItem; content could not be parsed.");
+              return false;
+            }
+            
             doc.documentElement.appendChild(doc.importNode(frag.documentElement, true));
             part.setXml(new XMLSerializer().serializeToString(doc));
           }
@@ -251,7 +245,7 @@ export default class MsLilyXMLPartManager {
         
         const p = new DOMParser();
         const d = p.parseFromString(body.value, "application/xml");
-        if (!d) return -1;
+        if (d.querySelector("parsererror")) return -1;
 
         // count images (1) w/ matching id and (2) skip those in the mc:Fallback area (they're a duplicate of mc:Choice)
         const WP_NS = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
