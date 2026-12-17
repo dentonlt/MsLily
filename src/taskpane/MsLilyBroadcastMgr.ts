@@ -193,34 +193,34 @@ export default class MsLilyBroadcastManager {
 
   /* reset class/static countListeners, then broadcast 'ping'. sleepMilliseconds is clipped to [0 - 5000]; throws on error. */
   async ping(sleepMilliseconds : number) : Promise<number> {
-    if(this.bc) {
-
-        if(sleepMilliseconds > 5000) {
-            this.taskpaneLog("MsLilyBroadcastManager::ping(): clipping sleepMilliseconds to 5000");
-            sleepMilliseconds = 5000;
-        } else if (sleepMilliseconds < 0) {
-            this.taskpaneLog("MsLilyBroadcastManager::ping(): clipping sleepMilliseconds to 0");
-            sleepMilliseconds = 0;
-        }
-
-      this.taskpaneLog(`MsLilyBroadcastManager::ping(): broadcasting ping`);
-      this.countListeners = 0;
-      this.bc.postMessage("ping");
-
-      try {
-        await this.sleep(sleepMilliseconds);
-      } catch (error) {
-        this.taskpaneLog("MsLilyBroadcastManager::ping(): failed - caught error during await sleep().");
-        this.logError("MsLilyBroadcastManager::ping()", error);
-        return -1;
-      };
-
-      return this.countListeners;
-    } else {
-        const msg = "MsLilyBroadcastManager::ping(): failing; invalid BroadcastChannel object.";
-        this.taskpaneLog(msg);
-        throw new Error(msg);
+    if(!this.bc) {
+      const msg = "MsLilyBroadcastManager::ping(): failing; invalid BroadcastChannel object.";
+      this.taskpaneLog(msg);
+      throw new Error(msg);
     }
+
+    if(sleepMilliseconds > 5000) {
+        this.taskpaneLog("MsLilyBroadcastManager::ping(): clipping sleepMilliseconds to 5000");
+        sleepMilliseconds = 5000;
+    } else if (sleepMilliseconds < 0) {
+        this.taskpaneLog("MsLilyBroadcastManager::ping(): clipping sleepMilliseconds to 0");
+        sleepMilliseconds = 0;
+    }
+
+  this.taskpaneLog(`MsLilyBroadcastManager::ping(): broadcasting ping`);
+  this.countListeners = 0;
+  this.bc.postMessage("ping");
+
+  try {
+    await this.sleep(sleepMilliseconds);
+  } catch (error) {
+    this.taskpaneLog("MsLilyBroadcastManager::ping(): failed - caught error during await sleep().");
+    this.logError("MsLilyBroadcastManager::ping()", error);
+    return -1;
+  };
+
+  return this.countListeners;
+
   }
 
     /** broadcast a request for data (seek data from caller); throws on error.*/

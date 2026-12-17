@@ -382,8 +382,8 @@ async function initHTMLElements(info : any): Promise<void> {
  */
 function taskpaneLog(where : string, msg: any): void {
     const out = (msg instanceof OfficeExtension.Error
-        ? `MsLilyXMLPartManager::${where}: ${msg.code}: ${msg.message} ${JSON.stringify(msg.debugInfo)}`
-        : `MsLilyXMLPartManager::${where}: ${String(msg)}`);
+        ? `word.ts ${where}: ${msg.code}: ${msg.message} ${JSON.stringify(msg.debugInfo)}`
+        : `word.ts ${where}: ${String(msg)}`);
 
     console.log(out);
 
@@ -575,7 +575,7 @@ async function pushEditorsToXML(uid : string) : Promise<void> {
 */
 async function getAltTextDescriptionList() : Promise<string[]> {
 
-  if (Office.context.requirements.isSetSupported("WordApiDesktop", "1.2")) {
+  if (!Office.context.requirements.isSetSupported("WordApiDesktop", "1.2")) {
     taskpaneLog("getAltTextDescriptionList()", "WordApiDesktop 1.2 not supported. Cannot read AltTextDescription from images.");
     return []; // return empty array
   }
@@ -1360,7 +1360,9 @@ async function requestData(imgUID : string, timeout : number = 500) : Promise<bo
 /** if user selected MsLily image, return UID; else return null. If newUID is provided, assign that to selected image and return UID.  */
 async function getSelectedImageUID(context : Word.RequestContext, newUID : string = "") : Promise<string|null> {
   
-  // taskpaneLog("getSelectedImageUID() starts");
+  const verbose : boolean = false;
+
+  if (verbose) taskpaneLog("getSelectedImageUID()", "starts");
   const sel = context.document.getSelection();
   var countShapes : number = 0;
   var imgUID : string = "";
@@ -1387,7 +1389,7 @@ async function getSelectedImageUID(context : Word.RequestContext, newUID : strin
         }
 
         imgUID = shapes.items[0].altTextDescription;
-        // taskpaneLog("getSelectedImageUID(): altTextDescription = " + imgUID);
+        taskpaneLog("getSelectedImageUID()", "altTextDescription = " + imgUID);
 
       }
     } catch (error) {
@@ -1409,14 +1411,15 @@ async function getSelectedImageUID(context : Word.RequestContext, newUID : strin
         }
 
         imgUID = pics.items[0].altTextDescription;
-        // taskpaneLog("getSelectedImageUID(): altTextDescription = " + imgUID);
+        if(verbose) taskpaneLog("getSelectedImageUID()", "altTextDescription = " + imgUID);
       }
     } catch (error) {
       taskpaneLog("getSelectedImageUID()", error);
+      return null;
     }      
   }
 
-  // taskpaneLog("getSelectedImageUID() ends");
+  if(verbose) taskpaneLog("getSelectedImageUID()", "ends");
 
   if(isMsLilyUID(imgUID))
     return imgUID; // not a valid MsLily image. Ignore it.
@@ -1431,14 +1434,17 @@ async function getSelectedImageUID(context : Word.RequestContext, newUID : strin
 */
 async function handlerEventSelectionChange(eventArgs: Office.DocumentSelectionChangedEventArgs) : Promise<void> {
   
+  const verbose : boolean = true;
+
   let success = await Word.run(async (context) => {
 
     // get MsLily image UID (if that's what is selected ...)
     var imgUID;
     try {
+      if(verbose) taskpaneLog("", "call getSelectedImageUID");
       imgUID = await getSelectedImageUID(context);
       if(!imgUID) {
-        taskpaneLog("handlerEventSelectionChange()", "failed; getSelectedImageUID() returned null");
+        taskpaneLog("handlerEventSelectionChange()", "failed; no ID for selected image");
         return false;
       }
     } catch (error) {
@@ -1448,6 +1454,7 @@ async function handlerEventSelectionChange(eventArgs: Office.DocumentSelectionCh
       
     //option 1: we have the code in doc XML:
     try {
+      if(verbose) taskpaneLog("", "call msl_XMLPartMgr.getByID()");
       const node = await msl_XMLPartMgr.getByID(imgUID);
       if(node) {
         setTextAreaContent(textareaSimple, node.codeSimple ?? "");
@@ -1462,14 +1469,15 @@ async function handlerEventSelectionChange(eventArgs: Office.DocumentSelectionCh
     // option 2: not in local doc XML; could be pasted image - query other open panes/docs for code
     var siblingPanelCount : number;
     try {
+      if(verbose) taskpaneLog("", "call msl_BroadcastMgr.ping()");
       siblingPanelCount = await msl_BroadcastMgr!.ping(500); // ping: update panels count (non-blocking)
     } catch (error) {
       taskpaneLog("handlerEventSelectionChange()", error);
       return false;
     }
     if(siblingPanelCount > 0) {
-      taskpaneLog("handlerEventSelectionChange()", "Querying sibling panes for metadata.");
-      
+      if(verbose) taskpaneLog("", "call requestData()");
+
       const found = await requestData(imgUID);
       if(found) return true;
 
