@@ -1,6 +1,6 @@
 # MsLily2 [alpha2]
 
-MsLily2  is a Word Add-in for people who write about music. The Add-in supports editing brief music snippets inside of Word using [lilypond](https://lilypond.org).
+MsLily2  is a Word Add-in for people who work with music and write about music. The Add-in supports editing brief music snippets inside of Word using [lilypond](https://lilypond.org).
 
 ![screenshot of MsLily2 on Word for Windows](SampleScreenshot_Desktop.png)
 
