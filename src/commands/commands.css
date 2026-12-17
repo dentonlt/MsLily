@@ -1,18 +1,14 @@
 /* 
+ * MsLily2 began with the MS Yeoman generator files for Word AddIns:
+ *
  * Copyright (c) Microsoft Corporation. All rights reserved. Licensed under the MIT license.
  * See LICENSE in the project root for license information.
  */
-
-/*.hidden-element {
- display: none !important;
-}*/
 
 * { box-sizing: border-box; }
 
 html,
 body {
-    /*width: 100%;
-    height: 100%; */
     margin: 0;
     padding: 5px;
     background-color: white;
@@ -30,163 +26,3 @@ div#editor-column, div#dialogMain {
     width: fit-content;
     max-width: 95%
  }
-
-div#div-editor, div#div-console {
-    display: -webkit-flex;
-    display: flex;
-    -webkit-flex-direction: column;
-    flex-direction: column;
-    -webkit-flex-wrap: nowrap;
-    flex-wrap: nowrap;
-    -webkit-align-items: left;
-    align-items: flex-start;
-    -webkit-flex: 1 0 0;
-    flex: 1 0 0;
-    padding: 0px;
-    margin: 0px;
-    box-sizing:border-box;
-    width: 100%;
- }
-
-div#div-img-preview {
-    box-sizing: border-box;
-    min-width: 100%;
-    margin-right: 0px;
-    margin-top: 20px;
-    margin-bottom: 20px;
-    overflow: auto;
-    border: 2px solid grey;
-    background: white;
-    background: linear-gradient(90deg, rgba(255, 255, 255, 1) 0%, rgba(212, 212, 255, 1) 100%);
-}
-
-div#div-checkbox-row-editor /*, .tab-row-editor//*/ {
-    display: flex;
-    margin-left: 10px;
-    margin-top: 10px;
-    font-family: Arial, Helvetica, sans-serif;
-    font-style: normal;
-    font-weight: 400;
-    font-size: 10pt;
-}
-
-h2#heading-preview {
-    display: flex;
-    align-items: left;
-}
-
-input[type="checkbox"] {
-    margin-left: 20px;
-}
-
-/* tabs buttons over main editor */
-div#div-tab-row-editor {
-    display: flex;
-    width: 100%;
-    padding: 0px;
-    gap: 0px;
-    justify-content: flex-start;
-    font-family: Arial, Helvetica, sans-serif;
-    font-style: normal;
-    font-weight: 400;
-    font-size: 10pt;
-}
-
-div#div-imgPreviewRow {
-    display: flex;
-    gap: 10px;
-    padding: 0px;
-    margin: 0px;
-    width: 100%;
-}
-
-.button-row-editor, .button-row-console {
-    display: flex;
-    width: 90%; /* match textarea */
-    margin-top: 10px;
-    margin-bottom: 10px;
-    gap: 10px;
-    justify-content: flex-start;
-    border: none;
-    font-size: 10pt;
-}
-
-.underline {
-    text-decoration: underline;
-}
-
-.tab-editor {
-    padding: 5px 10px;
-    /*border-top: 1px solid black;
-    border-left: 1px solid black;
-    border-right: 1px solid black;
-    border-bottom: none;*/
-    border: 0px;
-    border-top-right-radius: 4px;
-    border-top-left-radius: 4px;
-    cursor: pointer;
-}
-
-.tab-editor:hover, .button-editor:hover {
-    background-color: lightslategray;
-    color: black;
-}
-
-/* editor buttons: float the 'reset' button to the far right */
-.align-right {
-    margin: 10px;
-    float: right;
-    margin-left: auto;
-}
-
-.button-editor {
-    padding: 5px, 0px;
-    font-size: 10pt;
-    cursor: pointer;
-    border: 1px solid black;
-    border-radius: 4px;
-}
-
-span#label-select-size, .errorMessage {
-    font-family: Arial, Helvetica, sans-serif;
-    font-style: normal;
-    font-size: 10pt;
-}
-
-b {
-    font-weight: bold;
-}
-
-.textarea-heading {
-    font-weight: 700;
-    padding: 0px;
-    margin: 10px;
-    width: auto;
-    font-family: "Segoe UI", sans-serif;
-}
-
-.tab-switcher {
-    border-left: 1px solid black;
-    border-right: 1px solid black;
-    border-top: 1px solid black;
-    width: auto;
-}
-
-textarea {
-    display: block;
-    width: 100%;
-    max-width: 100%;
-    min-height: 8em;
-    resize: vertical;   /* horizontal resizing would break out of the pane */
-    font-family: Consolas, "Courier New", monospace;
-    font-size: 13px;
-    padding: 5px;
-    border-radius: 0px;
-}
-
-img#img-preview {
-    max-height: 100%;
-    max-width: 90%;
-    margin: auto;
-    padding: 10px;
-}
