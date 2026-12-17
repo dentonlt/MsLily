@@ -1,14 +1,6 @@
-/* MsLilyXMLPartManager
-
-  CHANGES
-  20261024 - dentonlt; first version
-  20261026 - dentonlt; excerpt class/interface from standalone project to module
-  20261215 - dentonlt; change/prefer null in MsLilyXMLPartNode, getXML()
-
-*/
+/* MsLilyXMLPartManager */
 
 // container for data pushed into XML tree.
-// 20261215: Prefer T | null here.
 export interface MsLilyXMLPartNode {
   namespace: string | null;
   id : string | null;
@@ -17,7 +9,7 @@ export interface MsLilyXMLPartNode {
   isNullObject: boolean;
 }
 
-//// Class XMLPartManager
+//// class MsLilyXMLPartManager
 // Wrapper for common customXMLPart tasks. This manages a single layer of sibling elements.
 // Note this hard-codes root element name "entries" and node name "entry".
 // To do: make these flexible in the future ...
@@ -53,41 +45,26 @@ export default class MsLilyXMLPartManager {
 
   /** escape text; prepares writing text to XML */
   public escapeStringToXML(text : string) : string {
-    const encodingMap : Record<string, string> = {
+    const XMLEntities : Readonly<Record<string, string>> = {
       '&': '&amp;',
       '<': '&lt;',
       '>': '&gt;',
       '"': '&quot;',
       "'": '&apos;'
     };
-
-    try {
-      text = text.replace(/[&<>"']/g, (matchedChar) => encodingMap[matchedChar]);
-    } catch (error) {
-      const caller = "escapeStringToXML()";
-      this.taskpaneLog("MsLilyXMLPartManager::" + caller + ": failed - caught error in text.replace().");
-      this.logError("MsLilyXMLPartManager::" + caller + "() failed: ", error);
-      return "";
-    }
-    // this.taskpaneLog("MsLilyXMLPartMgr::escapeStringToXML() returns {" + text + "}")
-    return text;
+    return text = text.replace(/[&<>"']/g, (matchedChar) => XMLEntities[matchedChar]);
   }
 
   /** de-escapes text read from XML */
   public deescapeStringFromXML(text : string) : string {
-    const deencodingMap : Record<string, string> = {
+    const XMLEntities : Readonly<Record<string, string>> = {
       '&amp;' : '&',
       '&lt;' : '<',
       '&gt;' : '>',
       '&quot;' : '"',
       '&apos;' : "'"
     };
-    for(const [key, value] of Object.entries(deencodingMap)) {
-      const r = new RegExp(key, 'g');
-      text = text.replace(r, value);
-    }
-    // this.taskpaneLog("MsLilyXMLPartMgr::deescapeStringFromXML() returns {" + text + "}")
-    return text;
+    return text.replace(/&(?:amp|lt|gt|quot|apos);/g, entity => XMLEntities[entity])
   }
 
   /** default constructor */
@@ -117,11 +94,11 @@ export default class MsLilyXMLPartManager {
         const xmlString = parts.getXml();
         await context.sync();
 
-        xmlString.value = this.deescapeStringFromXML(xmlString.value);
+        const out = this.deescapeStringFromXML(xmlString.value);
 
-        this.taskpaneLog("XML String:\n" + xmlString.value + "\n");
+        this.taskpaneLog("XML String:\n" + out + "\n");
         this.taskpaneLog("XMLPartManager::getXML() ends");
-        return xmlString.value;
+        return out;
       });
     } catch (error) {
       this.taskpaneLog("MsLilyXMLPartManager::getXML(node): failed - caught error in Word.run().");
@@ -200,7 +177,7 @@ export default class MsLilyXMLPartManager {
     return r;
   }
    
-  // add a node. If node.id is blank, add() will generate a GUID for the id.
+  // add a node.
   public async add(node : MsLilyXMLPartNode) : Promise<void> {
     // this.taskpaneLog("\nMsLilyXMLPartManager::add(id = " + node.id + ") starts");
 
@@ -215,26 +192,43 @@ export default class MsLilyXMLPartManager {
 
     try {
       await Word.run(async (context) => {
-        const XMLItem : string = // set up the data to be inserted ...
+        
+        const XMLItem : string = 
           "<entry xmlns='" + this.namespace + "' id='" + node.id + "'>" +
           "<codeSimple>" + this.escapeStringToXML(node.codeSimple ?? "") + "</codeSimple>" +
           "<codeAdvanced>" + this.escapeStringToXML(node.codeAdvanced ?? "") + "</codeAdvanced>" +
-          "</entry>"; 
+          "</entry>";
 
         const part = context.document.customXmlParts // check for existing customXMLPart
           .getByNamespace(this.namespace)
           .getOnlyItemOrNullObject();
-        part.load("isNullObject");
         await context.sync();
 
         if (part.isNullObject) { // start a new custom part, append our data
-          this.taskpaneLog("MsLilyXMLPartManager::add(): Creating new CustomXMLPart.");
+          // this.taskpaneLog("MsLilyXMLPartManager::add(): Creating new CustomXMLPart.");
           context.document.customXmlParts.add("<entries xmlns='" + this.namespace +"'>" + XMLItem + "</entries>");
           await context.sync();
         } else { // append to existing custom part
-          this.taskpaneLog("MsLilyXMLPartManager::add(): Appending to existing CustomXMLPart. ns = " + this.namespace);
-          part.insertElement("/base:entries", XMLItem, { base : this.namespace });
-          await context.sync();
+
+          this.taskpaneLog("MsLilyXMLPartManager::add(): appending XML to existing CustomXMLPart.");
+          if(Office.context.requirements.isSetSupported('WordApiDesktop', '1.2')) {
+            // on Word Desktop, insertion is trivial:
+            part.insertElement("/base:entries", XMLItem, { base : this.namespace }, 0);
+          } else {
+            // Word on Web intermittently works w/ part.insertElement() ... don't do that.
+            const xmlResult = part.getXml(); // get the full part
+            await context.sync();
+
+            // append
+            const doc = new DOMParser().parseFromString(xmlResult.value, "application/xml");
+            const frag = new DOMParser().parseFromString(XMLItem, "application/xml");
+            doc.documentElement.appendChild(doc.importNode(frag.documentElement, true));
+
+            part.setXml(new XMLSerializer().serializeToString(doc)); // write part back to doc
+            await context.sync();
+          }
+
+          await context.sync();          
         } 
       }); // end Word.run()
     } catch (error) {

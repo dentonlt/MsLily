@@ -301,6 +301,9 @@ async function initHTMLElements(info : any): Promise<void> {
       var e = getElement<HTMLButtonElement>("#button-deleteAllXML");
         e.onclick = handlerButtonDeleteAllXML;
         e.style.visibility = "visible";
+
+      e = getElement<HTMLButtonElement>("#button-getXML");
+        e.onclick = () => { msl_XMLPartMgr.getXML(); };
     }
 
   } catch (error) {
