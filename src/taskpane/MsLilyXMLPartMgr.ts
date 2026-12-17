@@ -3,7 +3,7 @@
   CHANGES
   20261024 - dentonlt; first version
   20261026 - dentonlt; excerpt class/interface from standalone project to module
-w  20261215 - dentonlt; change/prefer null in MsLilyXMLPartNode, getXML()
+  20261215 - dentonlt; change/prefer null in MsLilyXMLPartNode, getXML()
 
 */
 

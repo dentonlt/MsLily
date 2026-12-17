@@ -249,30 +249,12 @@ async function initHTMLElements(info : any): Promise<void> {
     getElement<HTMLButtonElement>("#tab-docvars").onclick = handlerTabs;
     getElement<HTMLButtonElement>("#button-fixDuplicateUIDs").onclick = handlerFindDuplicateUIDs;
     getElement<HTMLButtonElement>("#button-countDuplicates").onclick = handlerCountDuplicates;
-
     getElement<HTMLButtonElement>("#button-clearConsole").onclick = function() {
         taskpaneLogElement.value = "";
     };
 
-    headingConsole.onclick = function() {
-      if (window.getComputedStyle(wrapperConsole).display === "block") {
-        wrapperConsole.style.display = "none";
-        headingIconConsole.textContent = "+";
-      } else {
-        wrapperConsole.style.display = "block";
-        headingIconConsole.textContent = "-";
-      }
-    }
-
-    headingPreview.onclick = function() {
-      if (window.getComputedStyle(buttonRowPreview).display === "block") {
-        buttonRowPreview.style.display = "none";
-        headingIconPreview.textContent = "+";
-      } else {
-        buttonRowPreview.style.display = "block";
-        headingIconPreview.textContent = "-";
-      }
-    }
+    headingConsole.onclick = handlerHeadingConsoleFolding;
+    headingPreview.onclick = handlerHeadingPreviewFolding;
 
     setTextAreaContent(textareaSimple, msl_lyDefaultCode);
     setTextAreaContent(textareaAdvanced, msl_lyWrapperSimple);
@@ -291,25 +273,14 @@ async function initHTMLElements(info : any): Promise<void> {
     checkBoxAutoRender.onclick = () => msl_AutoRender = checkBoxAutoRender.checked;
 
     imgPreviewElement.onload = () => {
-            const scale = (96 / renderBuffer.resolution)*(previewZoom/100); // CSS px per image px, if rendered at 101 dpi
-            imgPreviewElement!.style.width = (imgPreviewElement.naturalWidth * scale) + 'px';
-        }
-
-    buttonPreviewZoomIn.onclick = () => { previewZoom += previewZoomStep;
-      if(previewZoom > previewZoomMax) previewZoom = previewZoomMax;
-      else if (previewZoom < previewZoomMin) previewZoom = previewZoomMin;
-      labelPreviewZoom!.innerText = previewZoom + "%";
-      handlerButtonRender();
+      const scale = (96 / renderBuffer.resolution)*(previewZoom/100); // CSS px per image px, if rendered at 101 dpi
+      imgPreviewElement!.style.width = (imgPreviewElement.naturalWidth * scale) + 'px';
     }
 
-    buttonPreviewZoomOut.onclick = () => { previewZoom -= previewZoomStep;
-      if(previewZoom > previewZoomMax) previewZoom = previewZoomMax;
-      else if (previewZoom < previewZoomMin) previewZoom = previewZoomMin;
-      labelPreviewZoom!.innerText = "" + previewZoom + "%";
-      handlerButtonRender();
-    }
+    buttonPreviewZoomIn.onclick = () => { handlerButtonPreviewZoom(true); };
+    buttonPreviewZoomOut.onclick = () => { handlerButtonPreviewZoom(false); };
 
-    // per-platform things
+    // Platform-specific things
     if(Office.context.requirements.isSetSupported("WordApiDesktop", "1.2")) {
       buttonReplace!.onclick = handlerButtonReplace;
     } else {
@@ -317,7 +288,6 @@ async function initHTMLElements(info : any): Promise<void> {
       checkBoxPageAttach.disabled = true;
       taskpaneLog("page-attach and replace work on Word Desktop; not yet on Word for Web.");
     }
-
     if (info.host != Office.HostType.Word) {
       taskpaneLog("Running in bare browser. This won't work nicely.", {tee : true});
       buttonInsert.style.display = "none";
@@ -631,13 +601,19 @@ async function setTextAreaVisibility(visibleArea: string = "textarea-simple") : 
 }
 
 /**
- * replace el.value with text. Undo support is experimental.
+ * replace el.value with text; integrates undo/redo history
  * 
  * @param el - target textarea element 
  * @param text - source text for placement into el
  */
-function setTextAreaContent(el : MsLilyTextArea, text : string) : void {
-  el.setValue(text);
+async function setTextAreaContent(el : MsLilyTextArea, text : string) : Promise<void> {
+  try {
+    await el.setValue(text);
+  } catch (error) {
+    const caller = "setTextAreaContent()";
+    taskpaneLog(caller + " caught error from MsLilyTextArea::setValue(): " + error);
+    logError(caller, error);
+  }
 }
 
 /** checks for msl_VarNameHead at start of uid string */
@@ -911,6 +887,26 @@ async function handlerCheckBoxRaggedRight(event : Event) : Promise<void> {
   } // end if(reRender)
 }
 
+function handlerHeadingConsoleFolding() {
+  if (window.getComputedStyle(wrapperConsole).display === "block") {
+    wrapperConsole.style.display = "none";
+    headingIconConsole.textContent = "+";
+  } else {
+    wrapperConsole.style.display = "block";
+    headingIconConsole.textContent = "-";
+  }
+}
+
+function handlerHeadingPreviewFolding() {
+  if (window.getComputedStyle(buttonRowPreview).display === "block") {
+    buttonRowPreview.style.display = "none";
+    headingIconPreview.textContent = "+";
+  } else {
+    buttonRowPreview.style.display = "block";
+    headingIconPreview.textContent = "-";
+  }
+}
+
 /** switch/case for managing tab clicks; calls setTextAreaVisiblity(name of clicked tab) */
 async function handlerTabs(event: Event): Promise<void> {
 
@@ -927,6 +923,25 @@ async function handlerTabs(event: Event): Promise<void> {
     default: break;
   }
   
+}
+
+async function handlerButtonPreviewZoom(zoomIn : boolean = true) : Promise<void> {
+
+  if(zoomIn)
+    previewZoom += previewZoomStep;
+  else
+    previewZoom -= previewZoomStep;
+  if(previewZoom > previewZoomMax) previewZoom = previewZoomMax;
+  else if (previewZoom < previewZoomMin) previewZoom = previewZoomMin;
+  labelPreviewZoom!.innerText = previewZoom + "%";
+
+  try {
+    await handlerButtonRender();
+  } catch (error) {
+    const caller = "handlerButtonPreviewZoom()";
+    taskpaneLog(caller + ": failed - caught error awaiting handlerButtonRender().");
+    logError(caller, error);
+  }
 }
 
 // reset the editor content
@@ -1779,9 +1794,9 @@ async function adjustLineWidth(): Promise<void>  {
         //taskpaneLog("adjusted lineWidth");
 
       });
-    } else {
+    } /* else {
       taskpaneLog("adjustLineWidth(): no adjustment; missing tag or width already set");
-    }
+    } */
   } catch (error) {
     const caller = "adjustLineWidth()";
     taskpaneLog(caller + ": failed. Caught error while making code adjustment.");
@@ -1854,7 +1869,7 @@ Office.onReady(async (info) => {
   setTaskpaneWidth();
 
   try {   // It would be really weird to fail here - the constructor doesn't throw.
-    msl_XMLPartMgr = new MsLilyXMLPartManager(msl_XMLURI, msl_nsmap, taskpaneLogElement);
+    msl_XMLPartMgr = new MsLilyXMLPartManager(msl_XMLURI, taskpaneLogElement);
   } catch (error) {
     const caller = "getHTMLElementHandles()";
     taskpaneLog(caller + ": failed. Caught error while initializing msl_XMLPartMgr." + error);

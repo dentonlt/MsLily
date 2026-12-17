@@ -52,7 +52,7 @@ export default class MsLilyTextArea {
   }
 
   /** read ta.value, add item this.history. Call user's render cb (cbRender). */
-  private cbPostponedAction() {
+  private async cbPostponedAction() {
 
     this.undoIndex++; // adding an entry, move our pointer up the queue ...
 
@@ -73,7 +73,15 @@ export default class MsLilyTextArea {
       this.history = this.history.slice(1); // include second element to the last element in the array ...
 
     if(this.cbRender) // call user's render function
-      this.cbRender();
+    try {
+      await this.cbRender();
+    } catch (error) {
+      const caller = "MsLilyTextArea::cbPostponedAction()";
+      this.taskpaneLog(caller + "failed: caught error in user's cbRender(): " + error);
+      this.logError(caller, error);
+      this.debounceHandle = null;
+      return;
+    }
 
     this.debounceHandle = null; // this timeout has been completed
     // this.taskpaneLog("MsLilyTextArea::cbAddHistoryRecord(): added record; count records: " + this.history.length);
@@ -200,11 +208,18 @@ export default class MsLilyTextArea {
   }
 
   /** call ta.value, set history record */
-  setValue(text : string = "")
+  async setValue(text : string = "")
   {
     if(this.ta) {
       this.ta.value = text;
-      this.cbPostponedAction();
+      try {
+        await this.cbPostponedAction();
+      } catch (error) {
+        const caller = "MsLilyTextArea::setValue()";
+        this.taskpaneLog(caller + "failed: caught error in cbPostponedAction(): " + error);
+        this.logError(caller, error);
+        this.debounceHandle = null;
+      }
     }
   }
 
