@@ -9,6 +9,7 @@ export interface MsLilyXMLPartNode {
   isNullObject: boolean;
 }
 
+
 //// class MsLilyXMLPartManager
 // Wrapper for common customXMLPart tasks. This manages a single layer of sibling elements.
 // Note this hard-codes root element name "entries" and node name "entry".
@@ -19,18 +20,21 @@ export default class MsLilyXMLPartManager {
   private static instance: MsLilyXMLPartManager | null = null;
 
   // PROPERTIES
+  maxLogSize : number = 10000;
   namespace : string;
   taskpaneLogElement : HTMLTextAreaElement | null = null;
 
   // METHODS
 
-  /** log output to user's element, if logging enabled */
-  private taskpaneLog(msg: string) {
-    console.log(msg); // cc stdout
-    if (this.taskpaneLogElement) { // append, scroll to bottom
-      this.taskpaneLogElement!.value += msg + "\n";
-      this.taskpaneLogElement.scrollTop = this.taskpaneLogElement.scrollHeight;
-    }
+  /** log output to caller's UI element, tee console */
+  private taskpaneLog(msg: string) : void {
+    console.log(msg);
+
+    const e = this.taskpaneLogElement;
+    if(!e) return;
+
+    e.value = (e.value + msg + "\n").slice(-this.maxLogSize);
+    e.scrollTop = e.scrollHeight;
   }
 
   /** log error; handles unknown thrown error object */
@@ -239,56 +243,49 @@ export default class MsLilyXMLPartManager {
     // this.taskpaneLog("MsLilyXMLPartManager::add() ends");
   }
 
-  public async deleteByID(id : string) {
-    this.taskpaneLog("\nXMLPartManager::deleteByID() starts");
-
+  public async deleteByID(id : string) : Promise<boolean> {
     try {
-      await Word.run(async (context) => {
+      return await Word.run(async (context) => {
 
         const part = context.document.customXmlParts
           .getByNamespace(this.namespace)
           .getOnlyItemOrNullObject();
         await context.sync();
-        if (part.isNullObject) {
-          this.taskpaneLog("Found no matching custom part");
-        }
 
-        this.taskpaneLog("Deleting.")
+        if (part.isNullObject)
+          return false;
+
         part.deleteElement(`/ns:entries/ns:entry[@id='${id}']`, { ns: this.namespace });
-
+        return true;
       });
-      this.taskpaneLog("nXMLPartManager::deleteByID() ends");
     } catch (error) {
       this.taskpaneLog("MsLilyXMLPartManager::deleteByID(): failed - caught error in Word.run().");
       this.logError("MsLilyXMLPartManager::deleteByID()", error);
-      return null;
+      return false;
     };
   }
 
   // delete the full customXMLpart. Careful: this will definitely delete all lilypond code ...
-  public async deleteAll() {
+  public async deleteAll() : Promise<boolean> {
     try {
-      await Word.run(async (context) => {
-        this.taskpaneLog("\nXMLPartManager::deleteAll() starts");
-      
+      return await Word.run(async (context) => {
         const part = context.document.customXmlParts
           .getByNamespace(this.namespace)
           .getOnlyItemOrNullObject();
         await context.sync();
 
-        if(part.isNullObject) {
-          this.taskpaneLog("no matching part for namespace - nothing to do.")
-        } else {
-          this.taskpaneLog("deleting.");
-          part.delete();
-          await context.sync();
-        }
-        this.taskpaneLog("XMLPartManager::deleteAll() ends");
+        if(part.isNullObject)
+          return true;
+
+        this.taskpaneLog("deleting.");
+        part.delete();
+        await context.sync();
+        return true;
       });
     } catch (error) {
       this.taskpaneLog("MsLilyXMLPartManager::deleteAll(): failed - caught error in Word.run().");
       this.logError("MsLilyXMLPartManager::deleteAll()", error);
-      return;
+      return false;
     };
   } // end deleteAll()
 
@@ -301,29 +298,21 @@ export default class MsLilyXMLPartManager {
     // this.taskpaneLog("\nMsLilyXMLPartManager::countDuplicates() starts");
     try {
       return await Word.run(async (context) => {
-        // get document body XML
         const body = context.document.body.getOoxml();
-        // this.taskpaneLog("\nMsLilyXMLPartManager::countDuplicates() await context.sync() ...");
         await context.sync();
         
-        // parse XML
-        // this.taskpaneLog("\nMsLilyXMLPartManager::countDuplicates() parsing doc body XML");
         const p = new DOMParser();
         const d = p.parseFromString(body.value, "application/xml");
-        if(!d) {
-          // this.taskpaneLog("MsLilyXMLPartManager::countDuplicates(): DOMParser.parseFromString() returned null. Cannot parse XML.");
-          return -1;
-        }
+        if(!d) return -1;
 
         // count images (1) w/ matching id and (2) skip those in the mc:Fallback area (they're a duplicate of mc:Choice)
         const WP_NS = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
         const MC_NS = "http://schemas.openxmlformats.org/markup-compatibility/2006";
         const NSResolver: XPathNSResolver = (prefix) => prefix === "wp" ? WP_NS : prefix === "mc" ? MC_NS : null;
-        const XPathString = `count(//wp:docPr[@descr='${id}' and not(ancestor::mc:Fallback)])`; // careful/warning: XPATH does not escape characters ...
+        const XPathString = `count(//wp:docPr[@descr='${this.escapeStringToXML(id)}' and not(ancestor::mc:Fallback)])`;
         const count = d.evaluate(XPathString, d, NSResolver, XPathResult.NUMBER_TYPE, null).numberValue;
 
-        this.taskpaneLog("MsLilyXMLPartManager::countDuplicates(): " + count + " images with id " + id);
-        // this.taskpaneLog("MsLilyXMLPartManager::countDuplicates() ends");
+        this.taskpaneLog("MsLilyXMLPartManager::countDuplicates(): found " + count + " images w/ id " + id);
         return count;
       });
     } catch (error) {
