@@ -303,7 +303,13 @@ async function initHTMLElements(info : any): Promise<void> {
         e.style.visibility = "visible";
 
       e = getElement<HTMLButtonElement>("#button-getXML");
-        e.onclick = () => { msl_XMLPartMgr.getXML(); };
+        e.onclick = () => {
+          try {
+            msl_XMLPartMgr.getXML();
+          } catch (error) {
+            taskpaneLog("Caught error from msl_XMLPartMgr.getXML().");
+          }
+        };
     }
 
   } catch (error) {
