@@ -6,7 +6,6 @@ export interface MsLilyXMLPartNode {
   id : string | null;
   codeSimple : string | null;
   codeAdvanced : string | null;
-  isNullObject: boolean;
 }
 
 
@@ -95,7 +94,9 @@ export default class MsLilyXMLPartManager {
     }
   }
 
-  /** get matching content from customXMLPart */
+  /** get matching content from customXMLPart.
+   * @returns  returns the node found, null if no matches. Throws on error.
+  */
   public async getByID(id : string): Promise<MsLilyXMLPartNode | null> {
     try {
       const xmlText = await this.getXML();
@@ -114,21 +115,20 @@ export default class MsLilyXMLPartManager {
       const node = Array.from(d.getElementsByTagName("*"))
         .find(el => el.getAttribute("id") === id);
       if (!node) {
-        this.taskpaneLog("getByID()", "no matches for ID.");
+        this.taskpaneLog("getByID()", "no matches.");
         return null;
       }
 
-      const [simple, adv] = Array.from(node.children);
       return {
         id,
-        codeSimple: simple?.textContent ?? "",
-        codeAdvanced: adv?.textContent ?? "",
-        namespace: node.namespaceURI,
-        isNullObject: false
+        codeSimple: node.querySelector(":scope > codeSimple")?.textContent ?? "",
+        codeAdvanced: node.querySelector(":scope > codeAdvanced")?.textContent ?? "",
+        namespace: node.namespaceURI
       }
+
     } catch (error) {
       this.taskpaneLog("getByID(node)", error);
-      return null;
+      throw error;
     }
   }
    

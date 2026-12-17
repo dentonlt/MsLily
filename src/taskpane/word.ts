@@ -1485,7 +1485,7 @@ async function handleIncomingRequest(data : MsLilyBroadcastDataRequest) : Promis
   try { // search for that UID in XML ...
     await Word.run(async () => {
       const node = await msl_XMLPartMgr.getByID(requestUID);
-      if(!node.isNullObject) {
+      if(!node) {
         taskpaneLog("  found, sending response.");
          msl_BroadcastMgr.postResponse(
           <MsLilyBroadcastDataResponse>{
@@ -1670,10 +1670,9 @@ async function handlerEventSelectionChange(eventArgs: Office.DocumentSelectionCh
     }
       
     //option 1: we have the code in doc XML:
-    var node : MsLilyXMLPartNode;
     try {
-      node = await msl_XMLPartMgr.getByID(imgUID);
-      if(!node.isNullObject) {
+      const node = await msl_XMLPartMgr.getByID(imgUID);
+      if(node) {
         setTextAreaContent(textareaSimple, node.codeSimple ?? "");
         setTextAreaContent(textareaAdvanced, node.codeAdvanced ?? "");
         return true;
