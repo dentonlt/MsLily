@@ -104,7 +104,6 @@ var buttonRowPreview: HTMLDivElement;
 var headingIconPreview: HTMLDivElement;
 
 //// flags, settings, objects
-var logVerbosity: any = 0;
 var msl_taskpaneWidth: number = 450;
 var msl_AutoRender = false;
 var msl_Rendering = false; // mutex
@@ -116,6 +115,14 @@ var previewZoomStep = 10;
 
 var msl_XMLPartMgr: MsLilyXMLPartManager; // initialised in OnReady()
 var msl_BroadcastMgr: MsLilyBroadcastManager; // initialised in OnReady()
+
+/* ctrl+z / ctrl+shift+z are captured by MsLilyTextArea */
+const msl_KeyboardShortuts: ReadonlyMap<string, () => void | Promise<void>> = new Map([
+  ["KeyR", handlerButtonRender],
+  ["KeyI", handlerButtonInsert],
+  ["KeyT", handlerButtonReset],
+  ["KeyP", handlerButtonReplace],
+]);
 
 //// BUFFERS
 
@@ -325,48 +332,7 @@ async function initHTMLElements(info: any): Promise<void> {
           throw new Error(caller + " failed because document.addHandlerAsync() failed.");
         }
       });
-
-    document.addEventListener("keypress", (event: KeyboardEvent) => {
-      var handled = false;
-      if (event.ctrlKey == true) {
-        switch(event.code) {
-
-          case "KeyR":
-            // msl_Log("Caught Ctrl+R: calling render.");
-            handlerButtonRender();
-            handled = true;
-            break;
-          
-          case "KeyI":
-            // msl_Log("Caught Ctrl+I: calling insert.");
-            handlerButtonInsert();
-            handled = true;
-            break;
-          
-          case "KeyT":
-            // msl_Log("Caught Ctrl+T: calling reset.");
-            handlerButtonReset();
-            handled = true;
-            break;
-
-          case "KeyP":
-            // msl_Log("Caught Ctrl+P: calling replace.");
-            handlerButtonReplace();
-            handled = true;
-            break;
-
-          default:
-            break;
-        }
-      }
-      
-      if (handled) {
-        event.preventDefault();
-        event.stopPropagation();
-      }
-
-    });
-
+    document.addEventListener("keypress", handlerKeyboardShortcuts);
   } catch (error) {
     msl_Log("initHTMLElements()", error, MsLilyLogPriority.all_critical);
     throw error;
@@ -728,6 +694,21 @@ async function fixDuplicateImageUIDs(): Promise<number> {
 
 // MARK: UI CBs
 /////////////
+
+async function handlerKeyboardShortcuts(event: KeyboardEvent): Promise<void> {
+  
+  if (!event.ctrlKey || event.shiftKey || event.altKey || event.metaKey || event.repeat)
+    return;
+  
+  // TODO: change to event.key.toLowerCase()?
+  const handler = msl_KeyboardShortuts.get(event.code);
+    if (!handler) return;
+  
+  event.preventDefault();
+
+  Promise.resolve(handler())
+    .catch(err => msl_Log("handlerKeyboardShortcuts()", err, MsLilyLogPriority.medium_warnings));
+}
 
 async function handlerSizeSelection(event: Event): Promise<void> {
   const selectedValue = selectSize!.value;
