@@ -105,7 +105,8 @@ var headingIconPreview : HTMLDivElement;
 //// flags, settings, objects
 var logVerbosity : any = 0;
 var msl_taskpaneWidth : number = 450;
-var msl_AutoRender = false; // off at startup (pre-init); Office.onReady() sets to true after init
+var msl_AutoRender = false;
+var msl_Rendering = false; // mutex
 var renderResolution = 300;
 var previewZoom = 100;
 var previewZoomMax = 250;
@@ -273,7 +274,7 @@ async function initHTMLElements(info : any): Promise<void> {
     checkBoxTransparent.onclick = handlerButtonRender;
     checkBoxPageAttach.checked = false;
     checkBoxAutoRender.checked = true;
-    checkBoxAutoRender.onclick = () => msl_AutoRender = checkBoxAutoRender.checked;
+    checkBoxAutoRender.onclick = () => { msl_AutoRender = checkBoxAutoRender.checked; }
 
     imgPreviewElement.onload = () => {
       const scale = (96 / renderBuffer.resolution)*(previewZoom/100); // CSS px per image px, if rendered at 101 dpi
@@ -830,16 +831,25 @@ function handlerButtonReset() : void {
 async function cbTriggerRender() : Promise<void> {
   // actually, need to first check that a render will work.
   // server update needed: need to run lilypond to test that the code is valid
+  msl_Log("cbTriggerRender()", "starts", MsLilyLogPriority.low_tracking);
+
+  if(msl_Rendering == true) {
+    msl_Log("cbTriggerRender()", "ends normally (early: rendering mutex).", MsLilyLogPriority.medium_warnings);
+    return;
+  }
+
   if(msl_AutoRender) {
     msl_AutoRender = false;
     try {
+      msl_Log("cbTriggerRender()", "calling handlerButtonRender()", MsLilyLogPriority.lowest_debug);
       await handlerButtonRender();
     } catch (error) {
-      msl_Log("cbTriggerRender()", error);
+      msl_Log("cbTriggerRender()", error, MsLilyLogPriority.all_critical)
       return;
     }
     msl_AutoRender = true;
   }
+  msl_Log("cbTriggerRender()", "ends normally", MsLilyLogPriority.low_tracking);
 }
 
 /**
@@ -849,9 +859,14 @@ async function cbTriggerRender() : Promise<void> {
 * */
 async function handlerButtonRender() : Promise<void> {
 
-  // msl_Log("Calling Lilypond. Awaiting render ... ");
+  msl_Log("handlerButtonRender()", "starts", MsLilyLogPriority.low_tracking);
 
+  if(msl_Rendering == true) {
+    msl_Log("handlerButtonRender()", "ends normally (early: rendering mutex)", MsLilyLogPriority.medium_warnings);
+    return;
+  }
   buttonRender!.disabled = true; // while we're rendering ...
+  msl_Rendering = true;
 
   var codeSimpleSnapshot, codeAdvancedSnapshot;
   try {
@@ -864,8 +879,9 @@ async function handlerButtonRender() : Promise<void> {
     var addedFlags = "-dresolution=" + renderBuffer.resolution;
     addedFlags += checkBoxTransparent.checked ? " -dpixmap-format=pngalpha" : "";
   } catch (error) {
-    msl_Log("handlerButtonRender()", error);
+    msl_Log("handlerButtonRender()", error, MsLilyLogPriority.all_critical);
     buttonRender!.disabled = false;
+    msl_Rendering = false;
     return;
   }
 
@@ -874,10 +890,13 @@ async function handlerButtonRender() : Promise<void> {
 
     const code : string | null = getCode();
     if(!code) {
-      msl_Log("handlerButtonRender()", "failed because getCode() failed.");
+      msl_Log("handlerButtonRender()", "failed because getCode() failed.", MsLilyLogPriority.high_errors);
+      buttonRender.disabled = false;
+      msl_Rendering = false;
       return;
     }
 
+    msl_Log("handlerButtonRender()", "calling sendPostRequest()", MsLilyLogPriority.low_tracking);
     response = await sendPostRequest(
       'https://localhost:3000/api/notes',
       { code: JSON.stringify(code),
@@ -885,33 +904,26 @@ async function handlerButtonRender() : Promise<void> {
         resolution: JSON.stringify(renderBuffer.resolution)}
     );
   } catch (error) {
-    msl_Log("handlerButtonRender()", error);
-    buttonRender!.disabled = false;
+    msl_Log("handlerButtonRender()", error, MsLilyLogPriority.all_critical);
+    buttonRender.disabled = false;
+    msl_Rendering = false;
     return;
   }
     
   if (response) {
 
     if (!response.img) {
-      msl_Log("Render failed. lilypond says:\n" + response.message, {tee: true});
+      msl_Log("", "Render failed. lilypond says:\n" + response.message, MsLilyLogPriority.all_critical);
       textareaSimple.getTextArea()!.style.borderColor = "red";
       textareaSimple.getTextArea()!.style.outline = "none"; // override browser border style
 
     } else {
       textareaSimple.getTextArea()!.style.borderColor = "black";
-      textareaSimple.getTextArea()!.style.outline = ""; // let browser manage border style
-
-      // copy image into taskpane previewer
-      if (!imgPreviewElement) {
-        msl_Log("handlerButtonRender()", "Error finding image element - cannot preview");
-      }
-      else {
-        imgPreviewElement.src = "";
-        imgPreviewElement.src = `data:image/png;base64,${response.img}`;
-      }
+      textareaSimple.getTextArea()!.style.outline = "";
+      imgPreviewElement.src = "";
+      imgPreviewElement.src = `data:image/png;base64,${response.img}`;
     }
 
-    // copy our render data into global buffer ...
     renderBuffer.message = response.message;
     renderBuffer.img = response.img;
     renderBuffer.codeSimple = codeSimpleSnapshot ?? "";
@@ -919,12 +931,15 @@ async function handlerButtonRender() : Promise<void> {
 
   } // end if server responded
   else {
-    msl_Log('Server returned a failure response (' + typeof(response) + ")'" , {tee: true});
+    msl_Log("handlerButtonRender()", 'Server returned a failure response (' + typeof(response) + ")'" , MsLilyLogPriority.high_errors);
     if(imgPreviewElement)
       imgPreviewElement.src = "";
   }
 
   buttonRender!.disabled = false;
+  msl_Rendering = false;
+  msl_Log("handlerButtonRender()", "ends normally", MsLilyLogPriority.low_tracking);
+
 }
 
 /** support function for handlerButtonInsert(). Inserts renderBuffer.img InlinePicture, sets kerning and alt text.
@@ -1586,23 +1601,19 @@ function getCode(): string | null {
 ///////////
 
 async function sendPostRequest(url: string, data: POSTData): Promise<POSTResponse | null> {
+  msl_Log("sendPostRequest()", "starts", MsLilyLogPriority.low_tracking);
   try {
     // Axios uses generics <ResponseDataType, AxiosResponseWrapper, RequestDataType>
-    const config = {
-    headers: {
-        'X-API-Token': apiToken
-      }
-    };
+    const config = { headers: { 'X-API-Token': apiToken } };
     const response = await axios.post<POSTResponse>(url, data, config);
-    msl_Log("sendPostRequest()", 'Response data.message: ' + response.data.message);
-
+    msl_Log("sendPostRequest()", 'Response data.message: ' + response.data.message, MsLilyLogPriority.lowest_debug);
+    msl_Log("sendPostRequest()", "ends normally", MsLilyLogPriority.low_tracking);
     return <POSTResponse>{ message: response.data.message, img: response.data.img };
   } catch (error) {
-    msl_Log("sendPostRequest()", error);
+    msl_Log("sendPostRequest()", error, MsLilyLogPriority.all_critical);
     return null;
   }
 } 
-
 
 // MARK: MAIN
 //////////

@@ -38,16 +38,21 @@ export var msl_logConfig : MsLilyLogConfig = {
  */
 export function msl_Log(where : string, msg: any, priority: MsLilyLogPriority = 5): void {
 
-  if(priority > msl_logConfig.verbosity) return;
+  try {
+    if(priority > msl_logConfig.verbosity) return;
 
-  const out = (msg instanceof OfficeExtension.Error
-      ? `${where}: ${msg.code}: ${msg.message} ${JSON.stringify(msg.debugInfo)}`
-      : `${where}: ${String(msg)}`);
+    const out = (msg instanceof OfficeExtension.Error
+        ? `${where}: ${msg.code}: ${msg.message} ${JSON.stringify(msg.debugInfo)}`
+        : `${where}: ${String(msg)}`);
+        
+    console.log(out);
 
-  console.log(out);
+    const e = msl_logConfig.taskpaneLogElement;
+    if(!e) return;
+    e.value = (e.value + `${out}\n`).slice(-msl_logConfig.maxLogSize);
+    e.scrollTop = e.scrollHeight;
+  } catch {
+    // swallow errors
+  }
 
-  const e = msl_logConfig.taskpaneLogElement;
-  if(!e) return;
-  e.value = (e.value + `${out}\n`).slice(-msl_logConfig.maxLogSize);
-  e.scrollTop = e.scrollHeight;
 }
