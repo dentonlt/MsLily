@@ -1535,7 +1535,7 @@ async function adjustRenderSize() : Promise<void>  {
       setTextAreaContent(textareaAdvanced, newText);
     }
   } catch (error) {
-    msl_Log("adjustRenderSize()", error);
+    msl_Log("adjustRenderSize()", error, MsLilyLogPriority.all_critical);
     return;
   }    
 }
@@ -1547,15 +1547,16 @@ async function adjustRenderSize() : Promise<void>  {
  * 
  */
 async function adjustLineWidth(): Promise<void>  {
-  // msl_Log("adjustLineWidth() begins");
+  msl_Log("adjustLineWidth()", "starts", MsLilyLogPriority.low_tracking);
 
   try {
     if(!Office.context.requirements.isSetSupported("WordApiDesktop", "1.3")) {
-      msl_Log("adjustLineWidth()", "WordApiDesktop 1.3 not supported. Image width must be manually set (A4 default width ~ 159mm).");
+      msl_Log("adjustLineWidth()", "WordApiDesktop 1.3 not supported. Image width must be manually set (A4 default width ~ 159mm).", MsLilyLogPriority.medium_warnings);
+      msl_Log("adjustLineWidth()", "ends normally (no API)", MsLilyLogPriority.low_tracking);
       return;
     }
   } catch (error) {
-    msl_Log("adjustLineWidth()", error);
+    msl_Log("adjustLineWidth()", error, MsLilyLogPriority.all_critical);
     return;
   }
 
@@ -1575,10 +1576,12 @@ async function adjustLineWidth(): Promise<void>  {
         const newAdvText = origAdvText.replace(msl_PlaceholderDynamicLineWidth, "line-width = " + lineWidthMillimeters + "\\mm " + msl_PlaceholderDynamicLineWidth);
         setTextAreaContent(textareaAdvanced, newAdvText);
 
+        msl_Log("adjustLineWidth()", "ends normally", MsLilyLogPriority.low_tracking);
+
       });
     }
   } catch (error) {
-    msl_Log("adjustLineWidth()", error);
+    msl_Log("adjustLineWidth()", error, MsLilyLogPriority.all_critical);
     return;
   }
 }
@@ -1587,12 +1590,14 @@ async function adjustLineWidth(): Promise<void>  {
 * insert textarea-simple into textarea-advanced, then return the result.
 */ 
 function getCode(): string | null {
+  msl_Log("getCode()", "starts", MsLilyLogPriority.low_tracking);
   try {
     let code: string = textareaAdvanced.getValue() ?? "";
     code = code.replace(msl_PlaceholderSimpleCode, textareaSimple.getValue() + "\n");
+    msl_Log("getCode()", "ends normally", MsLilyLogPriority.low_tracking);
     return code;
   } catch (error) {
-    msl_Log("getCode()", error);
+    msl_Log("getCode()", error, MsLilyLogPriority.all_critical);
     return null;
   }
 }
@@ -1606,9 +1611,11 @@ async function sendPostRequest(url: string, data: POSTData): Promise<POSTRespons
     // Axios uses generics <ResponseDataType, AxiosResponseWrapper, RequestDataType>
     const config = { headers: { 'X-API-Token': apiToken } };
     const response = await axios.post<POSTResponse>(url, data, config);
+
     msl_Log("sendPostRequest()", 'Response data.message: ' + response.data.message, MsLilyLogPriority.lowest_debug);
     msl_Log("sendPostRequest()", "ends normally", MsLilyLogPriority.low_tracking);
     return <POSTResponse>{ message: response.data.message, img: response.data.img };
+
   } catch (error) {
     msl_Log("sendPostRequest()", error, MsLilyLogPriority.all_critical);
     return null;
@@ -1621,8 +1628,11 @@ async function sendPostRequest(url: string, data: POSTData): Promise<POSTRespons
 // set up internals ...
 Office.onReady(async (info) => {
 
+    msl_Log("Office.onReady()", "starts", MsLilyLogPriority.low_tracking);
+
   // find & init HTML elements in our taskpane
   try {
+    msl_Log("Office.onReady()", "calling initHTMLElements", MsLilyLogPriority.lowest_debug);
     await initHTMLElements(info);
   } catch (error) {
     msl_Log("Office.onReady()", error, MsLilyLogPriority.all_critical);
@@ -1632,6 +1642,7 @@ Office.onReady(async (info) => {
   setTaskpaneWidth();
 
   try {   // It would be really weird to fail here - the constructor doesn't throw.
+    msl_Log("Office.onReady()", "creating msl_XMLPartMgr", MsLilyLogPriority.lowest_debug);
     msl_XMLPartMgr = new MsLilyXMLPartManager(msl_XMLURI);
   } catch (error) {
     msl_Log("Office.onReady()", error, MsLilyLogPriority.all_critical);
@@ -1639,6 +1650,7 @@ Office.onReady(async (info) => {
   }
   
   try { // this constructor throws on error
+    msl_Log("Office.onReady()", "creating msl_BroadcastMgr", MsLilyLogPriority.lowest_debug);
     msl_BroadcastMgr = new MsLilyBroadcastManager(msl_panelID, taskpaneLogElement);
     msl_BroadcastMgr.setIncomingResponseHandler(handleIncomingResponse);
     msl_BroadcastMgr.setIncomingRequestHandler(handleIncomingRequest);
@@ -1649,9 +1661,10 @@ Office.onReady(async (info) => {
 
   msl_AutoRender = true;
 
-  msl_Log("Office.onReady()", "MsLily startup success!\n", MsLilyLogPriority.low_tracking);
-
-  // verbosity includes down to this level:
+  // logging included down to this level:
   msl_logConfig.verbosity = MsLilyLogPriority.lowest_debug;
 
+  msl_Log("Office.onReady()", "MsLily startup success!\n", MsLilyLogPriority.low_tracking);
+
+  
 });
