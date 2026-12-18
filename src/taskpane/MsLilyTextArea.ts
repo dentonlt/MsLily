@@ -179,6 +179,12 @@ export default class MsLilyTextArea {
   async setValue(text : string = "")
   {
     this.log("setValue()", "runs", MsLilyLogPriority.low_tracking);
+
+    if(this.ta.value == text) {
+      this.log("setValue()", "ends early; incoming content same as existing content", MsLilyLogPriority.low_tracking);
+      return;
+    }
+
     if(this.ta) {
       this.ta.value = text;
       try {

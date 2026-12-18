@@ -235,7 +235,7 @@ async function initHTMLElements(info : any): Promise<void> {
     headingIconPreview = getElement<HTMLDivElement>("#heading-icon-img-preview");
     
   } catch (error) {
-    msl_Log("initHTMLElements()", error);
+    msl_Log("initHTMLElements()", error, MsLilyLogPriority.all_critical);
     throw error;
   }
 
@@ -290,10 +290,10 @@ async function initHTMLElements(info : any): Promise<void> {
     } else {
       buttonReplace.hidden = true;
       checkBoxPageAttach.disabled = true;
-      msl_Log("initHTMLElements()", "page-attach and replace work on Word Desktop; not yet on Word for Web.");
+      msl_Log("initHTMLElements()", "page-attach and replace work on Word Desktop; not yet on Word for Web.", MsLilyLogPriority.medium_warnings);
     }
     if (info.host != Office.HostType.Word) {
-      msl_Log("Running in bare browser. This won't work nicely.", {tee : true});
+      msl_Log("initHTMLElements()", "Running in bare browser. This won't work nicely.", MsLilyLogPriority.medium_warnings);
       buttonInsert.style.display = "none";
     }
 
@@ -311,7 +311,7 @@ async function initHTMLElements(info : any): Promise<void> {
     }
 
   } catch (error) {
-    msl_Log("initHTMLElements()", error);
+    msl_Log("initHTMLElements()", error, MsLilyLogPriority.all_critical);
     throw error;
   }
 
@@ -320,7 +320,7 @@ async function initHTMLElements(info : any): Promise<void> {
       (registrationResult) => {
         if(registrationResult.status === Office.AsyncResultStatus.Failed) {
           const caller = "initHTMLElements()";
-          msl_Log("initHTMLElements()",  ": failed. Error registering selection event listener: " + registrationResult.error?.message);
+          msl_Log(caller,  ": failed. Error registering selection event listener: " + registrationResult.error?.message, MsLilyLogPriority.all_critical);
           throw new Error(caller + " failed because document.addHandlerAsync() failed.");
         }
       });
@@ -367,7 +367,7 @@ async function initHTMLElements(info : any): Promise<void> {
     });
 
   } catch (error) {
-    msl_Log("initHTMLElements()", ": failed. Caught error while initializing document-level handlers.");
+    msl_Log("initHTMLElements()", error, MsLilyLogPriority.all_critical);
     throw error;
   }     
 }
@@ -382,6 +382,7 @@ async function sleep(ms : number) {
 /** tests whether binaryData matches PNG format. Returns true/false.
    * */
 function getPNGDimensions(binaryData : string) : boolean {
+  msl_Log("getPNGDimensions()", "starts", MsLilyLogPriority.low_tracking);
   
   // convert binaryData from base64 string to Uint8Array
   const bin = atob(binaryData);
@@ -390,50 +391,48 @@ function getPNGDimensions(binaryData : string) : boolean {
     bytes[i] = bin.charCodeAt(i);
   }
 
-  if(bytes.length >= 29) {
-
-    // set up DataView on incoming binaryData ...
-    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-
-    // check for 8-byte PNG signature (https://www.w3.org/TR/png-3/#5PNG-file-signature)
-    if (dv.getUint32(0) == 0x89504E47 && dv.getUint32(4) == 0x0D0A1A0A) {
-      
-      // Look for opening IHDR Chunk 0x49484452 (https://www.w3.org/TR/png-3/#11IHDR)
-      if (dv.getUint32(12) == 0x49484452) {
-        
-        // read IHDR chunk data ... 
-        renderBuffer.shapeOptions.widthPixels = dv.getUint32(16);            // Bytes 16-19
-        renderBuffer.shapeOptions.heightPixels = dv.getUint32(20);           // Bytes 20-23
-
-        // convert to points
-        renderBuffer.shapeOptions.widthPoints = Math.round((renderBuffer.shapeOptions.widthPixels / renderResolution)*72);
-        renderBuffer.shapeOptions.heightPoints = Math.round((renderBuffer.shapeOptions.heightPixels / renderResolution)*72);
-
-        // we don't use these
-        /*bitDepth: dv.getUint8(24),           // Byte 24
-        colorType: dv.getUint8(25),          // Byte 25
-        compressionMethod: dv.getUint8(26),  // Byte 26
-        filterMethod: dv.getUint8(27),       // Byte 27
-        interlaceMethod: dv.getUint8(28)     // Byte 28*/
-
-        // we -could- now get the DPI from the pHYs chunk 0x70485973 (https://www.w3.org/TR/png-3/#11pHYs)
-        // ... but let's not. Parsing the header means code to write, check and maintain.
-        // Shortcut: we store the handlerButtonRender() render resolution in renderBuffer.resolution.
-  
-        msl_Log("getPNGDimensions()", "PNG dimensions read: " + renderBuffer.shapeOptions.widthPixels + " x " + renderBuffer.shapeOptions.heightPixels);
-
-        return true;
-
-      } else {
-        msl_Log("getPNGDimensions()", "IHDR chunk incorrect. False.");
-      }
-    } else {
-      msl_Log("getPNGDimensions()", "header signature incorrect. False.");
-    }
-  } else { // binaryData too short for PNG
-    msl_Log("getPNGDimensions()", "incoming data too short for PNG. False.");
+  if(bytes.length < 29) {
+    msl_Log("getPNGDimensions()", "ends early; incoming data too short for PNG. False.", MsLilyLogPriority.high_errors);
+    return false;
   }
-  return false;
+
+  // set up DataView on incoming binaryData ...
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+
+  // check for 8-byte PNG signature (https://www.w3.org/TR/png-3/#5PNG-file-signature)
+  if (!(dv.getUint32(0) == 0x89504E47 && dv.getUint32(4) == 0x0D0A1A0A)) {
+    msl_Log("getPNGDimensions()", "ends early; header signature incorrect.", MsLilyLogPriority.high_errors);
+    return false;
+  }
+    
+  // Look for opening IHDR Chunk 0x49484452 (https://www.w3.org/TR/png-3/#11IHDR)
+  if (dv.getUint32(12) != 0x49484452) {
+    msl_Log("getPNGDimensions()", "ends early; IHDR chunk incorrect.", MsLilyLogPriority.high_errors);
+    return false;
+  }
+    
+  // read IHDR chunk data ... 
+  renderBuffer.shapeOptions.widthPixels = dv.getUint32(16);            // Bytes 16-19
+  renderBuffer.shapeOptions.heightPixels = dv.getUint32(20);           // Bytes 20-23
+
+  // convert to points
+  renderBuffer.shapeOptions.widthPoints = Math.round((renderBuffer.shapeOptions.widthPixels / renderResolution)*72);
+  renderBuffer.shapeOptions.heightPoints = Math.round((renderBuffer.shapeOptions.heightPixels / renderResolution)*72);
+
+  // we don't use these
+  /*bitDepth: dv.getUint8(24),           // Byte 24
+  colorType: dv.getUint8(25),          // Byte 25
+  compressionMethod: dv.getUint8(26),  // Byte 26
+  filterMethod: dv.getUint8(27),       // Byte 27
+  interlaceMethod: dv.getUint8(28)     // Byte 28*/
+
+  // we -could- now get the DPI from the pHYs chunk 0x70485973 (https://www.w3.org/TR/png-3/#11pHYs)
+  // ... but let's not. Parsing the header means code to write, check and maintain.
+  // Shortcut: we store the handlerButtonRender() render resolution in renderBuffer.resolution.
+
+  msl_Log("getPNGDimensions()", "PNG dimensions read: " + renderBuffer.shapeOptions.widthPixels + " x " + renderBuffer.shapeOptions.heightPixels, MsLilyLogPriority.lowest_debug);
+  msl_Log("getPNGDimensions()", "ends normally", MsLilyLogPriority.low_tracking);
+  return true;
 }
 
 /** generate new MsLily image UID */
@@ -444,13 +443,15 @@ function getNewImageTag(): string {
 /** set taskpane width (requires TaskPaneApi 1.1) */
 function setTaskpaneWidth() : void {
   if(!Office.context.requirements.isSetSupported('TaskPaneApi', '1.1')) {
-    msl_Log("setTaskpaneWidth()", "TaskPaneApi 1.1 unsupported; cannot set taskpane width.");
+    msl_Log("setTaskpaneWidth()", "TaskPaneApi 1.1 unsupported; cannot set taskpane width.", MsLilyLogPriority.medium_warnings);
+    return;
   }
-  else try {
+  try {
     Office.extensionLifeCycle.taskpane.setWidth(msl_taskpaneWidth);
-    } catch (error) {
-      msl_Log("setTaskpaneWidth()", error);
-    }
+  } catch (error) {
+    msl_Log("setTaskpaneWidth()", error, MsLilyLogPriority.all_critical);
+    throw error;
+  }
 }
 
 /**
@@ -464,7 +465,7 @@ function setTaskpaneWidth() : void {
  */
 async function setTextAreaVisibility(visibleArea: string = "textarea-simple") : Promise<void> {
 
-  // note there is no error check here - an incoming "foo" will hide them all.
+  msl_Log("setTextAreaVisibility()", "starts", MsLilyLogPriority.low_tracking);
 
   // check incoming visibleArea value is valid
   var validTextArea = false;
@@ -480,11 +481,11 @@ async function setTextAreaVisibility(visibleArea: string = "textarea-simple") : 
   }
 
   if(!validTextArea) {
-    msl_Log("setTextAreaVisibility()", visibleArea + "is not a valid element. Ignoring request.");
+    msl_Log("setTextAreaVisibility()", `ends early. ${visibleArea} is not a valid element. Ignoring`, MsLilyLogPriority.high_errors);
     return;
   }
 
-  // msl_Log("setTextAreaVisibility(): displaying " + visibleArea);
+  msl_Log("setTextAreaVisibility()", `displaying ${visibleArea}`, MsLilyLogPriority.lowest_debug);
 
   const tas = textareaSimple.getTextArea();
   const taa = textareaAdvanced.getTextArea();
@@ -496,6 +497,7 @@ async function setTextAreaVisibility(visibleArea: string = "textarea-simple") : 
   // show buttons when editor is up... else hide
   divButtonRowEditor!.style.visibility = ((visibleArea == "textarea-simple") || (visibleArea == "textarea-advanced")) ? "visible" : "hidden";
 
+  msl_Log("setTextAreaVisibility()", "ends normally", MsLilyLogPriority.low_tracking);
 }
 
 /**
@@ -508,13 +510,13 @@ async function setTextAreaContent(el : MsLilyTextArea, text : string) : Promise<
   try {
     await el.setValue(text);
   } catch (error) {
-    msl_Log("setTextAreaContent()", error);
+    msl_Log("setTextAreaContent()", error, MsLilyLogPriority.all_critical);
+    throw error;
   }
 }
 
 /** checks for msl_VarNameHead at start of uid string */
 function isMsLilyUID(uid : string | null) : boolean {
-  
   if(!uid)
     return false;
 
@@ -531,9 +533,9 @@ function isMsLilyUID(uid : string | null) : boolean {
   return false;
 }
 
-/** read editors, push into XML as belonging to uid */
+/** read editors, push into XML */
 async function pushEditorsToXML(uid : string) : Promise<void> {
-  // store editor panel code in customXMLPart:
+  msl_Log("pushEditorsToXML()", "starts", MsLilyLogPriority.low_tracking);
   try {
     await Word.run(async (context) => {
       await msl_XMLPartMgr.add(<MsLilyXMLPartNode>{
@@ -544,8 +546,10 @@ async function pushEditorsToXML(uid : string) : Promise<void> {
         });
     });
   } catch (error) {
-    msl_Log("pushEditorsToXML()", error);
+    msl_Log("pushEditorsToXML()", error, MsLilyLogPriority.all_critical);
+    throw error;
   }
+  msl_Log("pushEditorsToXML()", "ends normally", MsLilyLogPriority.low_tracking);
 }
 
 /** load AltTextDescription from all images in doc; store in local buffer
@@ -556,7 +560,7 @@ async function pushEditorsToXML(uid : string) : Promise<void> {
 async function getAltTextDescriptionList() : Promise<string[]> {
 
   if (!Office.context.requirements.isSetSupported("WordApiDesktop", "1.2")) {
-    msl_Log("getAltTextDescriptionList()", "WordApiDesktop 1.2 not supported. Cannot read AltTextDescription from images.");
+    msl_Log("getAltTextDescriptionList()", "ends early. WordApiDesktop 1.2 not supported. Cannot read AltTextDescription from images.", MsLilyLogPriority.medium_warnings);
     return []; // return empty array
   }
 
@@ -589,13 +593,14 @@ async function getAltTextDescriptionList() : Promise<string[]> {
 
       const collated = bodyImagesArray.concat(headerImagesArray, footerImagesArray, bodyShapesArray, headerShapesArray, footerShapesArray);
 
+      msl_Log("getAltTextDescriptionList()", "ends normally", MsLilyLogPriority.low_tracking);
       return collated;
     });
   } catch (error) {
-    msl_Log("getAltTextDescriptionList()", error);
+    msl_Log("getAltTextDescriptionList()", error, MsLilyLogPriority.all_critical);
     return [];
   };
- 
+  
 }
 
 /** assign a new UID to any image(s) with duplicate UID
