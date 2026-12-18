@@ -1,10 +1,8 @@
 /** MsLilyBroadcastChannelMgr.ts
  * class/manager for inter-pane communications using BroadcastChannel
- * 
- * CHANGES
- * 20261119 - dentonlt; first version (from sub-project Etude-BroadcastChannel)
- * 
  */
+
+import { MsLilyLogPriority, msl_logConfig, msl_Log } from './MsLilyLogging';  
 
 // MARK: TYPES, CONST
 ///////
@@ -75,28 +73,8 @@ export default class MsLilyBroadcastManager {
   private sleep = async (ms : number) => new Promise((resolve) => setTimeout(resolve, ms));
 
   /** log messages to visible HTML textarea; tee to console */
-  private taskpaneLog = (text : string) => {
-      try {
-          // cc console:
-          console.log(text); // cc stdout
-          
-          if(!this.taskpaneLogElement || text.length < 1) return;
-
-          this.taskpaneLogElement.value += text + "\n";
-          this.taskpaneLogElement.scrollTop = this.taskpaneLogElement.scrollHeight; // snap to newest content
-      } catch (err) {
-          // ignore/swallow error ... could be called from inside a handler, must not throw.
-      }
-  }
-
-  /** log error; handles unknown thrown error object */
-  private logError(where: string, error: unknown): void {
-    const msg = "Caught error: " +
-      (error instanceof OfficeExtension.Error
-        ? `${where}: ${error.code}: ${error.message} ${JSON.stringify(error.debugInfo)}`
-        : `${where}: ${String(error)}`);
-    this.taskpaneLog(msg);
-    console.error(msg);
+  private log (where: string, msg: any, priority: MsLilyLogPriority = MsLilyLogPriority.low_tracking) {
+    msl_Log("MsLilyBroadcastManager::" + where, msg, priority);
   }
 
   /** send messages to correct handlers ... */
@@ -108,11 +86,11 @@ export default class MsLilyBroadcastManager {
     } else if ((typeof(event.data) === 'object')&&(event.data.typeof === 'MsLilyBroadcastMessage')) {
       msg = (<MsLilyBroadcastMessage>event.data).messageType;
     } else {
-      this.taskpaneLog(`MsLilyBroadcastManager::postmaster(): rec'd event with unknown data type; ignoring.`);
+      this.log("postmaster()", "ends early; ignoring event with unknown data type.", MsLilyLogPriority.medium_warnings);
       return;
     }
 
-    this.taskpaneLog(`MsLilyBroadcastManager::postmaster(): handling "${msg}"`);
+    this.log("postmaster()", `handling message: ${msg}`, MsLilyLogPriority.lowest_debug);
     switch (msg) {
 
       // send ping; counts number of 'other' panels
@@ -127,28 +105,28 @@ export default class MsLilyBroadcastManager {
 
       case "requestData":
         if(this.handleIncomingRequest) {
-          this.taskpaneLog(`  Rec'd request - calling handler.`);
+          this.log("postmaster()", `Rec'd request - calling handler.`, MsLilyLogPriority.lowest_debug);
           this.handleIncomingRequest(<MsLilyBroadcastDataRequest>((event.data).data));
         } else {
-          this.taskpaneLog(`  Rec'd request, but no handler set. Ignoring.`);
+          this.log("postmaster()", `Rec'd request, but no handler set. Ignoring.`, MsLilyLogPriority.lowest_debug);
         }
         break;
       
       case "responseData":
         if (this.handleIncomingResponse) {
-          this.taskpaneLog(`  Rec'd response - calling handler.`);
+          this.log("postmaster()", `Rec'd response - calling handler.`, MsLilyLogPriority.lowest_debug);
           const responseData : MsLilyBroadcastDataResponse = <MsLilyBroadcastDataResponse>(event.data.data);
           this.handleIncomingResponse(responseData);
           if(responseData.uid == this.flagWaitingUID) {
             this.flagWaitingUID = null; // internally, at least ... success!
           }
         } else {
-          this.taskpaneLog(`  Rec'd response, but no handler set. Ignoring.`);
+          this.log("postmaster()", `Rec'd response, but no handler set. Ignoring.`, MsLilyLogPriority.medium_warnings);
         }
         break;
 
       default:
-        this.taskpaneLog(`  Rec'd unknown message: ${msg}`);
+        this.log("postmaster()", `ignoring unknown message: ${msg}`, MsLilyLogPriority.medium_warnings);
         break;
     }
   }
@@ -165,9 +143,8 @@ export default class MsLilyBroadcastManager {
     if(this.bc) {
         this.bc.onmessage = (ev) => { this.postmaster(ev); }; // attach message handler
     } else {
-        const msg = "MsLilyBroadcastManager::constructor(): failed to allocate BroadcastChannel handle. Cannot communicate.";
-        this.taskpaneLog(msg);
-        throw new Error(msg);
+        this.log("constructor()", "failed to allocate BroadcastChannel handle. Cannot communicate.", MsLilyLogPriority.all_critical);
+        throw new Error("MsLilyBroadcastManager::constructor(): failed to allocate BroadcastChannel handle. Cannot communicate.");
     }
   }
 
@@ -194,28 +171,27 @@ export default class MsLilyBroadcastManager {
   /* reset class/static countListeners, then broadcast 'ping'. sleepMilliseconds is clipped to [0 - 5000]; throws on error. */
   async ping(sleepMilliseconds : number) : Promise<number> {
     if(!this.bc) {
-      const msg = "MsLilyBroadcastManager::ping(): failing; invalid BroadcastChannel object.";
-      this.taskpaneLog(msg);
-      throw new Error(msg);
+      const msg = "failing; invalid BroadcastChannel object.";
+      this.log("ping()", msg, MsLilyLogPriority.all_critical);
+      throw new Error("MsLilyBroadcastManager::ping(): " + msg);
     }
 
     if(sleepMilliseconds > 5000) {
-        this.taskpaneLog("MsLilyBroadcastManager::ping(): clipping sleepMilliseconds to 5000");
+        this.log("ping()", "clipping sleepMilliseconds to 5000", MsLilyLogPriority.lowest_debug);
         sleepMilliseconds = 5000;
     } else if (sleepMilliseconds < 0) {
-        this.taskpaneLog("MsLilyBroadcastManager::ping(): clipping sleepMilliseconds to 0");
+        this.log("ping()", "clipping sleepMilliseconds to 0", MsLilyLogPriority.lowest_debug);
         sleepMilliseconds = 0;
     }
 
-  this.taskpaneLog(`MsLilyBroadcastManager::ping(): broadcasting ping`);
+  this.log("ping()", "posting ping", MsLilyLogPriority.lowest_debug);
   this.countListeners = 0;
   this.bc.postMessage("ping");
 
   try {
     await this.sleep(sleepMilliseconds);
   } catch (error) {
-    this.taskpaneLog("MsLilyBroadcastManager::ping(): failed - caught error during await sleep().");
-    this.logError("MsLilyBroadcastManager::ping()", error);
+    this.log("ping()", error, MsLilyLogPriority.all_critical);
     return -1;
   };
 
@@ -225,7 +201,7 @@ export default class MsLilyBroadcastManager {
 
     /** broadcast a request for data (seek data from caller); throws on error.*/
   postRequest(requestDetails : MsLilyBroadcastDataRequest) {
-   this.taskpaneLog("MsLilyBroadcastManager::postRequest(): sending request");
+   this.log("postRequest()", "starts", MsLilyLogPriority.low_tracking);
     if(this.bc) {
       this.bc?.postMessage(<MsLilyBroadcastMessage>{
         typeof : "MsLilyBroadcastMessage",
@@ -234,15 +210,16 @@ export default class MsLilyBroadcastManager {
         });
       this.flagWaitingUID = requestDetails.uid;
     } else {
-      const msg = "MsLilyBroadcastManager::postRequest(): bc not set ... cannot use BroadcastChannel.";
-      this.taskpaneLog(msg);
-      throw new Error(msg);
+      const msg = "bc not set ... cannot use BroadcastChannel.";
+      this.log("postRequest()", msg, MsLilyLogPriority.all_critical);
+      throw new Error("postRequest(): " + msg);
     }
+    this.log("postRequest()", "ends normally", MsLilyLogPriority.low_tracking);
   }
 
   /** broadcast a response (return data to caller); throws on error.*/
   postResponse(responseDetails : MsLilyBroadcastDataResponse) {
-    this.taskpaneLog("MsLilyBroadcastManager::postResponse(): sending response");
+    this.log("postResponse()", "starts", MsLilyLogPriority.low_tracking);
     if(this.bc) {
       this.bc?.postMessage(<MsLilyBroadcastMessage>{
         typeof : "MsLilyBroadcastMessage",
@@ -250,10 +227,11 @@ export default class MsLilyBroadcastManager {
         data : responseDetails
         });
     } else {
-        const msg = "MsLilyBroadcastManager::postResponse(): bc not set ... cannot use BroadcastChannel.";
-        this.taskpaneLog(msg);
-        throw new Error(msg);
+        const msg = "bc not set ... cannot use BroadcastChannel.";
+        this.log("postResponse()", msg, MsLilyLogPriority.all_critical);
+        throw new Error("postResponse(): " + msg);
     }
+    this.log("postResponse()", "ends normally", MsLilyLogPriority.low_tracking);
   }
 
 }; // end class BroadcastManager

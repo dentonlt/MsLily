@@ -2,8 +2,6 @@
 MsLily v2 - see github.com/dentonlt/MsLily2
 */
 
-/* global document, Office, Word */
-
 // general modules
 import axios from 'axios';
 
@@ -130,7 +128,9 @@ var renderBuffer = <RenderBuffer>{
   }
 };
 
-//// Constants
+//// Constants, Globals
+
+/* global document, Office, Word */
 
 const msl_MaxLogSize = 20000;
 
