@@ -19,8 +19,7 @@ export interface MsLilyHistoryRecord {
 
 export default class MsLilyTextArea {
 
-  private ta : HTMLTextAreaElement | null = null; // monitoring this textarea
-  private taskpaneLogElement : HTMLTextAreaElement | null = null; // for pushing out log messages ...
+  private ta : HTMLTextAreaElement; // monitoring this textarea
   private undoIndex : number = -1; // current location in the undo history array
   private debounceTime : number = 500; // duration to wait before adding a history entry
   private maxHistoryLength : number = 50; // maximum history entries
@@ -28,47 +27,23 @@ export default class MsLilyTextArea {
   private history : MsLilyHistoryRecord[] = []; // array of undo records
   private cbRender : (() => Promise<void>) | null = null;
 
-  /** log messages to visible HTML textarea; tee to console */
-  private taskpaneLog = (text : string) => {
-    try {
-      // cc console:
-      console.log(text); // cc stdout
-      
-      if(!this.taskpaneLogElement || text.length < 1) return;
-
-      this.taskpaneLogElement.value += text + "\n";
-      this.taskpaneLogElement.scrollTop = this.taskpaneLogElement.scrollHeight; // snap to newest content
-    } catch (err) {
-      // ignore/swallow error ... could be called from inside a handler, must not throw.
-    }
-  }
-
-  /** log error; handles unknown thrown error object */
-  private logError(where: string, error: unknown): void {
-    const msg = "Caught error: " +
-    (error instanceof OfficeExtension.Error
-      ? `${where}: ${error.code}: ${error.message} ${JSON.stringify(error.debugInfo)}`
-      : `${where}: ${String(error)}`);
-    this.taskpaneLog(msg);
-    console.error(msg);
+  private log(where: string, msg: any, priority: MsLilyLogPriority = MsLilyLogPriority.high_errors) {
+    msl_Log("MsLilyTextArea::" + where, msg, priority);
   }
 
   /** read ta.value, add item this.history. Call user's render cb (cbRender). */
   private async cbPostponedAction() {
+    this.log("cbPostponedAction()", "runs", MsLilyLogPriority.low_tracking);
 
-    this.undoIndex++; // adding an entry, move our pointer up the queue ...
+    this.undoIndex++; // prepare to add item
 
-    // if we're pointing into the middle of the history ... delete everything 'after' this entry
     while(this.history.length > this.undoIndex)
-      this.history.pop(); // remove an item from end of queue
+      this.history.pop(); 
 
-    // add our record to array
-    if(this.ta) {
-      this.history.push(<MsLilyHistoryRecord>{
-        text : this.ta?.value,
-        selectionStart : this.ta?.selectionStart,
-        selectionEnd : this.ta?.selectionEnd });
-    }
+    this.history.push(<MsLilyHistoryRecord>{
+      text : this.ta?.value,
+      selectionStart : this.ta?.selectionStart,
+      selectionEnd : this.ta?.selectionEnd });
 
     // if our array is longer than the maximum history length ... we need to pop off an item.
     if(this.history.length > this.maxHistoryLength)
@@ -78,28 +53,27 @@ export default class MsLilyTextArea {
     try {
       await this.cbRender();
     } catch (error) {
-      const caller = "MsLilyTextArea::cbPostponedAction()";
-      this.taskpaneLog(caller + "failed: caught error in user's cbRender(): " + error);
-      this.logError(caller, error);
+      this.log("cbPostponedAction()", error, MsLilyLogPriority.all_critical);
       this.debounceHandle = null;
-      return;
+      throw error;
     }
 
     this.debounceHandle = null; // this timeout has been completed
-    // this.taskpaneLog("MsLilyTextArea::cbAddHistoryRecord(): added record; count records: " + this.history.length);
+    this.log("cbPostponedAction()", "ends normally", MsLilyLogPriority.low_tracking);
   }
 
   /** when user edits ta ... start or reset setTimeout(cbAddHistoryRecord) */
    cbTextAreaInput() {
+    this.log("cbTextAreaInput()", "runs", MsLilyLogPriority.low_tracking);
     try {
-      // this.taskpaneLog("MsLilyTextArea::cbTextAreaInput() starts")
       if(this.debounceHandle !== null)
         clearTimeout(this.debounceHandle);
       this.debounceHandle = setTimeout(() => this.cbPostponedAction(), this.debounceTime);
-      // this.taskpaneLog("MsLilyTextArea::cbTextAreaInput() ends");
     } catch (err) {
-      this.taskpaneLog("Caught error in cbTextAreaInput: " + String(err));
+      this.log("cbTextAreaInput()", err, MsLilyLogPriority.all_critical);
+      throw err;
     }
+    this.log("cbTextAreaInput()", "ends normally", MsLilyLogPriority.low_tracking);
   }
 
   // MARK: Class Public
@@ -110,36 +84,25 @@ export default class MsLilyTextArea {
     taskpaneLogElement : HTMLTextAreaElement | null = null,
     cbRender : (() => Promise<void>) | null = null,
     debounceTime : number = 500,
-    maxHistoryLength : number = 50) {
-      this.ta = ta;
-      this.taskpaneLogElement = taskpaneLogElement;
-      this.debounceTime = debounceTime;
-      this.maxHistoryLength = maxHistoryLength;
-      this.cbRender = cbRender;
-      if(this.ta) {
-        this.ta.addEventListener("input", // record change records:
-          () => this.cbTextAreaInput()); 
-        this.ta.spellcheck = false; // disable spell check
-        this.setKeyUpListener( // watch for redo/undo keypresses:
-          (event : KeyboardEvent) => {
-          if((event.ctrlKey == true)
-            &&(event.altKey == false)&&(event.shiftKey == false)) {            
-            if(event.code == "KeyY") {
-              event.preventDefault(); // don't do the normal browser thing ...
-              this.redo();
-            }
-            else if (event.code == "KeyZ") {  
-              event.preventDefault(); // don't do the normal browser thing ...
-              this.undo();
-            }
+    maxHistoryLength : number = 50)
+  {
+    this.ta = ta;
+    this.debounceTime = debounceTime;
+    this.maxHistoryLength = maxHistoryLength;
+    this.cbRender = cbRender;
+    this.ta.addEventListener("input", () => this.cbTextAreaInput()); 
+    this.ta.spellcheck = false; // disable spell check
+    this.setKeyUpListener( (event : KeyboardEvent) => {
+      if((event.ctrlKey == true)&&(event.altKey == event.shiftKey == false)) {            
+          if(event.code == "KeyY") {
+            event.preventDefault();
+            this.redo();
+          } else if (event.code == "KeyZ") {  
+            event.preventDefault();
+            this.undo();
           }
-        });
       }
-      else {
-        const msg = "MsLilyTextArea::constructor(): failed. Incoming HTMLTextAreaElement is null. Cannot wrap ... this is probably bad.";
-        this.taskpaneLog(msg);
-        throw(msg)
-      }
+    }); 
   }
 
   /** let user set their own redo/undo listener. */
@@ -168,20 +131,18 @@ export default class MsLilyTextArea {
     this.ta = ta;
   }
 
-  /** set element for logging output */
-  settaskpaneLogElement(taskpaneLogElement : HTMLTextAreaElement | null) {
-    this.taskpaneLogElement = taskpaneLogElement;
-  }
-
   /** if possible, set ta.value to next older history item */
   undo() {
+    this.log("undo()", "runs", MsLilyLogPriority.low_tracking);
     if(this.ta) {
       // we don't want to bash our existing history by making a change ...
       if(this.debounceHandle !== null)
         clearTimeout(this.debounceHandle);
       
-      if((this.history.length < 1)||(this.undoIndex == 0))
+      if((this.history.length < 1)||(this.undoIndex == 0)) {
+        this.log("undo()", "ends normally (end of history)", MsLilyLogPriority.low_tracking);
         return; // can't do anything - no older history entries
+      }
       
       this.undoIndex--; // go to 'before now'.
       const undoRecord = this.history[this.undoIndex];
@@ -189,17 +150,21 @@ export default class MsLilyTextArea {
       this.ta.selectionStart = undoRecord.selectionStart,
       this.ta.selectionEnd = undoRecord.selectionEnd;
     }
+    this.log("undo()", "ends normally", MsLilyLogPriority.low_tracking);
   }
 
   /** if possible, set ta.value to next newer history item */
   redo() {
+    this.log("redo()", "runs", MsLilyLogPriority.low_tracking);
     if(this.ta) {    
       // we don't want to bash our existing history by making a change ...
       if(this.debounceHandle !== null)
         clearTimeout(this.debounceHandle);
 
-      if((this.history.length < 2)||(this.undoIndex >= this.history.length - 1))
+      if((this.history.length < 2)||(this.undoIndex >= this.history.length - 1)) {
+        this.log("redo()", "ends normally (end of history)", MsLilyLogPriority.low_tracking);
         return; // can't do anything - no newer history entries
+      }
 
       this.undoIndex++; // go to 'after now'.
       const undoRecord = this.history[this.undoIndex];
@@ -207,22 +172,24 @@ export default class MsLilyTextArea {
       this.ta.selectionStart = undoRecord.selectionStart,
       this.ta.selectionEnd = undoRecord.selectionEnd;
     }
+    this.log("redo()", "ends normally", MsLilyLogPriority.low_tracking);
   }
 
   /** call ta.value, set history record */
   async setValue(text : string = "")
   {
+    this.log("setValue()", "runs", MsLilyLogPriority.low_tracking);
     if(this.ta) {
       this.ta.value = text;
       try {
         await this.cbPostponedAction();
       } catch (error) {
-        const caller = "MsLilyTextArea::setValue()";
-        this.taskpaneLog(caller + "failed: caught error in cbPostponedAction(): " + error);
-        this.logError(caller, error);
+        this.log("setValue()", error, MsLilyLogPriority.all_critical);
         this.debounceHandle = null;
+        throw error;
       }
     }
+    this.log("setValue()", "ends normally", MsLilyLogPriority.low_tracking);
   }
 
   /** return ta.value */
@@ -230,6 +197,5 @@ export default class MsLilyTextArea {
     return this.ta?.value ?? "";
   }
   
-
 }
 
