@@ -1,13 +1,13 @@
 /* MsLilyXMLPartManager */
 
-import { MsLilyLogPriority, msl_logConfig, msl_Log } from './MsLilyLogging';  
+import { MsLilyLogPriority, msl_LogConfig, msl_Log } from './MsLilyLogging';  
 
 // container for data pushed into XML tree.
 export interface MsLilyXMLPartNode {
   namespace: string | null;
-  id : string | null;
-  codeSimple : string | null;
-  codeAdvanced : string | null;
+  id: string | null;
+  codeSimple: string | null;
+  codeAdvanced: string | null;
 }
 
 //// class MsLilyXMLPartManager
@@ -20,8 +20,8 @@ export default class MsLilyXMLPartManager {
   private static instance: MsLilyXMLPartManager | null = null;
 
   // PROPERTIES
-  maxLogSize : number = 10000;
-  namespace : string;
+  maxLogSize: number = 10000;
+  namespace: string;
 
   // METHODS
 
@@ -29,10 +29,23 @@ export default class MsLilyXMLPartManager {
     msl_Log("MsLilyXMLPartManager::" + where, msg, priority);
   }
 
+  private async getXMLPart(context: Word.RequestContext): Promise<Word.CustomXmlPart | null>  {
+
+    const part = context.document.customXmlParts
+      .getByNamespace(this.namespace)
+      .getOnlyItemOrNullObject();
+    await context.sync(); 
+
+    if(part.isNullObject)
+      return null;
+
+    return part;
+  }
+
   /** escape text */
-  public escapeStringToXML(text : string): string {
+  public escapeStringToXML(text: string): string {
     this.log("escapeStringToXML()", "runs", MsLilyLogPriority.low_tracking)
-    const XMLEntities : Readonly<Record<string, string>> = {
+    const XMLEntities: Readonly<Record<string, string>> = {
       '&': '&amp;',
       '<': '&lt;',
       '>': '&gt;',
@@ -43,20 +56,20 @@ export default class MsLilyXMLPartManager {
   }
 
   /** de-escapes text */
-  public deescapeStringFromXML(text : string): string {
+  public deescapeStringFromXML(text: string): string {
     this.log("escapeStringFromXML()", "runs", MsLilyLogPriority.low_tracking)
-    const XMLEntities : Readonly<Record<string, string>> = {
-      '&amp;' : '&',
-      '&lt;' : '<',
-      '&gt;' : '>',
-      '&quot;' : '"',
-      '&apos;' : "'"
+    const XMLEntities: Readonly<Record<string, string>> = {
+      '&amp;': '&',
+      '&lt;': '<',
+      '&gt;': '>',
+      '&quot;': '"',
+      '&apos;': "'"
     };
     return text.replace(/&(?:amp|lt|gt|quot|apos);/g, entity => XMLEntities[entity])
   }
 
   /** default constructor */
-  public constructor(namespace : string) {
+  public constructor(namespace: string) {
     this.log("constructor()", "runs", MsLilyLogPriority.low_tracking)
     this.namespace = namespace;
   }
@@ -66,13 +79,9 @@ export default class MsLilyXMLPartManager {
     this.log("getXML()", "starts", MsLilyLogPriority.low_tracking)
     try {
       return await Word.run(async (context) => {       
-
-        const part = context.document.customXmlParts
-          .getByNamespace(this.namespace)
-          .getOnlyItemOrNullObject();
-        await context.sync();
-
-        if (part.isNullObject) {
+        
+        const part = await this.getXMLPart(context);
+        if (!part) {
           this.log("getXML()", "no XML part (or multiple matching parts) found.", MsLilyLogPriority.lowest_debug);
           this.log("getXML()", "ends normally", MsLilyLogPriority.low_tracking)
           return null;
@@ -95,7 +104,7 @@ export default class MsLilyXMLPartManager {
   /** get matching content from customXMLPart.
    * @returns  returns the node found, null if no matches. Throws on error.
   */
-  public async getByID(id : string): Promise<MsLilyXMLPartNode | null> {
+  public async getByID(id: string): Promise<MsLilyXMLPartNode | null> {
     this.log("getByID()", "runs", MsLilyLogPriority.low_tracking)
     try {
       const xmlText = await this.getXML();
@@ -133,7 +142,7 @@ export default class MsLilyXMLPartManager {
   }
    
   // add node to CustomXMLPart
-  public async add(node : MsLilyXMLPartNode): Promise<boolean> {
+  public async add(node: MsLilyXMLPartNode): Promise<boolean> {
     this.log("add()", "starts", MsLilyLogPriority.low_tracking);
 
     if (!node.id) {
@@ -146,26 +155,23 @@ export default class MsLilyXMLPartManager {
         
         this.log("add()", "preparing XML for insertion", MsLilyLogPriority.lowest_debug);
 
-        const XMLItem : string = 
+        const XMLItem: string = 
           "<entry xmlns='" + this.namespace + "' id='" + node.id + "'>" +
           "<codeSimple>" + this.escapeStringToXML(node.codeSimple ?? "") + "</codeSimple>" +
           "<codeAdvanced>" + this.escapeStringToXML(node.codeAdvanced ?? "") + "</codeAdvanced>" +
           "</entry>";
 
         this.log("add()", "query document.customXmlParts", MsLilyLogPriority.lowest_debug);
-        const part = context.document.customXmlParts
-          .getByNamespace(this.namespace)
-          .getOnlyItemOrNullObject();
-        await context.sync();
-
-        if (part.isNullObject) {
+        const part = await this.getXMLPart(context);
+        if (!part) {
           this.log("add()", "insert new customXMLPart", MsLilyLogPriority.lowest_debug);
           context.document.customXmlParts.add("<entries xmlns='" + this.namespace +"'>" + XMLItem + "</entries>");
         }
+
         else { // append to existing custom part
           if (Office.context.requirements.isSetSupported('WordApiDesktop', '1.2')) {
             this.log("add()", "append to customXMLPart (part.insertElement())", MsLilyLogPriority.lowest_debug);
-            part.insertElement("/base:entries", XMLItem, { base : this.namespace }, 0); // Word Desktop
+            part.insertElement("/base:entries", XMLItem, { base: this.namespace }, 0); // Word Desktop
           } else { // Word on Web (intermittently fails part.insertElement())
             this.log("add()", "append to customXMLPart: get/set part XML", MsLilyLogPriority.lowest_debug);
             const xmlResult = part.getXml();
@@ -198,23 +204,20 @@ export default class MsLilyXMLPartManager {
     return true;
   }
 
-  public async deleteByID(id : string): Promise<boolean> {
+  public async deleteByID(id: string): Promise<boolean> {
     this.log("deleteByID()", "runs", MsLilyLogPriority.low_tracking);
     try {
       return await Word.run(async (context) => {
-
-        const part = context.document.customXmlParts
-          .getByNamespace(this.namespace)
-          .getOnlyItemOrNullObject();
-        await context.sync();
-
-        if (part.isNullObject) {
+        const part = await this.getXMLPart(context);
+        if (!part) {
           this.log("deleteByID()", "ends normally; no part to delete", MsLilyLogPriority.low_tracking);
           return false;
         }
 
         part.deleteElement(`/ns:entries/ns:entry[@id='${id}']`, { ns: this.namespace });
         this.log("deleteByID()", "ends normally", MsLilyLogPriority.low_tracking);
+        await context.sync();
+
         return true;
       });
     } catch (error) {
@@ -228,12 +231,8 @@ export default class MsLilyXMLPartManager {
     this.log("deleteAll()", "runs", MsLilyLogPriority.low_tracking);
     try {
       return await Word.run(async (context) => {
-        const part = context.document.customXmlParts
-          .getByNamespace(this.namespace)
-          .getOnlyItemOrNullObject();
-        await context.sync();
-
-        if (part.isNullObject) {
+        const part = await this.getXMLPart(context);
+        if (!part) {
           this.log("deleteAll()", "ends normally; no part to delete", MsLilyLogPriority.low_tracking);
           return true;
         }
@@ -255,7 +254,7 @@ export default class MsLilyXMLPartManager {
    * @returns -1 if DOMParser fails; -99 on throw inside Word.run(), or number of images found.
    * @description This searches document.body.getOoxml() for images with descr text matching id.
   */
-  public async countDuplicates(id : string): Promise<number> {
+  public async countDuplicates(id: string): Promise<number> {
     this.log("countDuplicates()", "runs", MsLilyLogPriority.low_tracking);
     try {
       return await Word.run(async (context) => {

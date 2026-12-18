@@ -9,10 +9,10 @@ import axios from 'axios';
 import MsLilyXMLPartManager, { MsLilyXMLPartNode } from './MsLilyXMLPartMgr';
 import MsLilyBroadcastManager, { MsLilyBroadcastDataRequest, MsLilyBroadcastDataResponse } from './MsLilyBroadcastMgr';
 import MsLilyTextArea from './MsLilyTextArea';
-import { MsLilyLogPriority, msl_logConfig, msl_Log } from './MsLilyLogging';
-  msl_logConfig.verbosity = MsLilyLogPriority.medium_warnings;
-  msl_logConfig.enabled = true;
-  msl_logConfig.maxLogSize = 20000;
+import { MsLilyLogPriority, msl_LogConfig, msl_Log } from './MsLilyLogging';
+  msl_LogConfig.verbosity = MsLilyLogPriority.lowest_debug;
+  msl_LogConfig.enabled = true;
+  msl_LogConfig.maxLogSize = 20000;
 
 // MARK: TYPES & CONST
 //////
@@ -194,7 +194,7 @@ const msl_BroadcastRequestTimeout: number = 500; //ms
 /** jig to find & validate element; throws on error. Helper for initHTMLElements() */
 function getElement<T extends HTMLElement>(selector: string): T {
   const el = document.querySelector<T>(selector); // returns null or matching elsements
-  if(!el)
+  if (!el)
     throw new Error("getElement(): element for " + selector + " not found.")
   return el;
 } 
@@ -207,7 +207,7 @@ async function initHTMLElements(info: any): Promise<void> {
   var buildtag: any;
   try {  // fetch elements
     taskpaneLogElement = getElement<HTMLTextAreaElement>("#output-text");
-      msl_logConfig.taskpaneLogElement = taskpaneLogElement;
+      msl_LogConfig.taskpaneLogElement = taskpaneLogElement;
 
     buildtag = getElement<HTMLDivElement>("#buildtag");
     buttonRender = getElement<HTMLButtonElement>("#button-render");
@@ -286,7 +286,7 @@ async function initHTMLElements(info: any): Promise<void> {
     buttonPreviewZoomOut.onclick = () => { handlerButtonPreviewZoom(false); };
 
     // Platform-specific things
-    if(Office.context.requirements.isSetSupported("WordApiDesktop", "1.2")) {
+    if (Office.context.requirements.isSetSupported("WordApiDesktop", "1.2")) {
       buttonReplace!.onclick = handlerButtonReplace;
     } else {
       buttonReplace.hidden = true;
@@ -319,7 +319,7 @@ async function initHTMLElements(info: any): Promise<void> {
   try { // set up document-level event handlers
     Office.context.document.addHandlerAsync(Office.EventType.DocumentSelectionChanged, handlerEventSelectionChange,
       (registrationResult) => {
-        if(registrationResult.status === Office.AsyncResultStatus.Failed) {
+        if (registrationResult.status === Office.AsyncResultStatus.Failed) {
           const caller = "initHTMLElements()";
           msl_Log(caller,  ": failed. Error registering selection event listener: " + registrationResult.error?.message, MsLilyLogPriority.all_critical);
           throw new Error(caller + " failed because document.addHandlerAsync() failed.");
@@ -328,7 +328,7 @@ async function initHTMLElements(info: any): Promise<void> {
 
     document.addEventListener("keypress", (event: KeyboardEvent) => {
       var handled = false;
-      if(event.ctrlKey == true) {
+      if (event.ctrlKey == true) {
         switch(event.code) {
 
           case "KeyR":
@@ -360,7 +360,7 @@ async function initHTMLElements(info: any): Promise<void> {
         }
       }
       
-      if(handled) {
+      if (handled) {
         event.preventDefault();
         event.stopPropagation();
       }
@@ -392,7 +392,7 @@ function getPNGDimensions(binaryData: string): boolean {
     bytes[i] = bin.charCodeAt(i);
   }
 
-  if(bytes.length < 29) {
+  if (bytes.length < 29) {
     msl_Log("getPNGDimensions()", "ends early; incoming data too short for PNG. False.", MsLilyLogPriority.high_errors);
     return false;
   }
@@ -443,7 +443,7 @@ function getNewImageTag(): string {
 
 /** set taskpane width (requires TaskPaneApi 1.1) */
 function setTaskpaneWidth(): void {
-  if(!Office.context.requirements.isSetSupported('TaskPaneApi', '1.1')) {
+  if (!Office.context.requirements.isSetSupported('TaskPaneApi', '1.1')) {
     msl_Log("setTaskpaneWidth()", "TaskPaneApi 1.1 unsupported; cannot set taskpane width.", MsLilyLogPriority.medium_warnings);
     return;
   }
@@ -481,7 +481,7 @@ async function setTextAreaVisibility(visibleArea: string = "textarea-simple"): P
       break;
   }
 
-  if(!validTextArea) {
+  if (!validTextArea) {
     msl_Log("setTextAreaVisibility()", `ends early. ${visibleArea} is not a valid element. Ignoring`, MsLilyLogPriority.high_errors);
     return;
   }
@@ -490,8 +490,8 @@ async function setTextAreaVisibility(visibleArea: string = "textarea-simple"): P
 
   const tas = textareaSimple.getTextArea();
   const taa = textareaAdvanced.getTextArea();
-  if(tas) tas.style.display = (visibleArea == "textarea-simple") ? "block" : "none";
-  if(taa) taa.style.display = (visibleArea == "textarea-advanced") ? "block" : "none";
+  if (tas) tas.style.display = (visibleArea == "textarea-simple") ? "block" : "none";
+  if (taa) taa.style.display = (visibleArea == "textarea-advanced") ? "block" : "none";
   textareaLibrary!.style.display = (visibleArea == "textarea-library") ? "block" : "none";
   textareaDocVars!.style.display = (visibleArea == "textarea-docvars") ? "block" : "none";
   
@@ -520,21 +520,21 @@ async function setTextAreaContent(el: MsLilyTextArea, text: string): Promise<voi
 function isMsLilyUID(uid: string | null): boolean {
   msl_Log("isMsLilyUID()", "starts", MsLilyLogPriority.low_tracking);
   
-  if(!uid) {
+  if (!uid) {
     msl_Log("isMsLilyUID()", "ends normally (false on null)", MsLilyLogPriority.low_tracking);
     return false;
   }
 
   const len = msl_VarNameHead.length;
 
-  if(uid.length <= len) {
+  if (uid.length <= len) {
     msl_Log("isMsLilyUID()", "ends normally (false)", MsLilyLogPriority.low_tracking);
     return false; // too short to be valid UID
   }
 
   const uidHead = uid.slice(0, len);
   
-  if(uidHead == msl_VarNameHead) {
+  if (uidHead == msl_VarNameHead) {
     msl_Log("isMsLilyUID()", "ends normally (true)", MsLilyLogPriority.low_tracking);
     return true;
   }
@@ -630,7 +630,7 @@ async function fixDuplicateImageUIDs(): Promise<number> {
     return -1; // swallow
   };
 
-  if(listUIDText.length <= 1)
+  if (listUIDText.length <= 1)
     return 0; //nothing to do
 
   msl_Log("fixDuplicateImageUIDs()", "checking " + listUIDText.length + " image UIDs", MsLilyLogPriority.lowest_debug);
@@ -651,7 +651,7 @@ async function fixDuplicateImageUIDs(): Promise<number> {
     var origUID = listUIDText.pop();
 
     // if this is same as last UID checked ... skip it. We've already handled that UID
-    if(origUID == lastCheckedUID) {
+    if (origUID == lastCheckedUID) {
       listUIDText.pop();
       count++; // we already handled this duplicate; count it as done
       continue;
@@ -661,13 +661,13 @@ async function fixDuplicateImageUIDs(): Promise<number> {
     lastCheckedUID = origUID;
 
     // peek at next earlier value. Array is sorted, so duplicates will be next to each other.
-    if(origUID == listUIDText[i-1]) {
+    if (origUID == listUIDText[i-1]) {
       count++;
 
       var XML: MsLilyXMLPartNode;
       try {
         const out = await msl_XMLPartMgr.getByID(origUID); // this is slow ... unavoidable? :(
-        if(!out) {
+        if (!out) {
           msl_Log("fixDuplicateImageUIDs()", "failed because getByID() failed.", MsLilyLogPriority.high_errors);
           return -3;
         }
@@ -699,7 +699,7 @@ async function fixDuplicateImageUIDs(): Promise<number> {
 
           for (const shape of allShapes) {
             if (shape.altTextDescription === origUID) {
-              if(first) { // ignore first appearance of the UID ... it's the 'original'
+              if (first) { // ignore first appearance of the UID ... it's the 'original'
                 first = false; 
               } else {
                 XML.id = getNewImageTag();
@@ -711,7 +711,7 @@ async function fixDuplicateImageUIDs(): Promise<number> {
             }
           }
 
-          if(!done)
+          if (!done)
             msl_Log("fixDuplicateImageUIDs()", "did not find image/shape duplicate to fix.", MsLilyLogPriority.lowest_debug);
 
         });
@@ -757,7 +757,7 @@ async function handlerCheckBoxRaggedRight(event: Event): Promise<void> {
   
   // find ragged-right flag ...
   const matchesRaggedRight = origCode.match(/ragged-right\s*=\s*##./);
-  if(matchesRaggedRight) {
+  if (matchesRaggedRight) {
     const newCode = origCode.replace(/ragged-right\s*=\s*##./, "ragged-right = ##" + checked);
     setTextAreaContent(textareaAdvanced, newCode);
     reRender = true;
@@ -765,7 +765,7 @@ async function handlerCheckBoxRaggedRight(event: Event): Promise<void> {
 
     // no ragged-right flag, so make one in the \layout section.
     const matchesLayout = origCode.match(/\\layout\s*{/);
-    if(matchesLayout) {
+    if (matchesLayout) {
       const newCode = origCode.replace(/\\layout\s*{/, "\\layout {\nragged-right = ##" + checked);
       setTextAreaContent(textareaAdvanced, newCode);
       reRender = true;
@@ -774,14 +774,14 @@ async function handlerCheckBoxRaggedRight(event: Event): Promise<void> {
       return;
     }
   }
-  if(reRender) {
+  if (reRender) {
     try {
       await handlerButtonRender();
     } catch (error) {
       msl_Log("handlerCheckBoxRaggedRight()", error, MsLilyLogPriority.all_critical);
       return;
     }
-  } // end if(reRender)
+  } // end if (reRender)
 }
 
 function handlerHeadingConsoleFolding() {
@@ -806,7 +806,7 @@ function handlerHeadingPreviewFolding() {
 
 /** switch/case for managing tab clicks; calls setTextAreaVisiblity(name of clicked tab) */
 async function handlerTabs(event: Event): Promise<void> {
-  if(event == null) {
+  if (event == null) {
     msl_Log("handlerTabs()", "ends early; failed: incoming event details = null", MsLilyLogPriority.high_errors);
     return;
   }
@@ -822,11 +822,11 @@ async function handlerTabs(event: Event): Promise<void> {
 
 async function handlerButtonPreviewZoom(zoomIn: boolean = true): Promise<void> {
 
-  if(zoomIn)
+  if (zoomIn)
     previewZoom += previewZoomStep;
   else
     previewZoom -= previewZoomStep;
-  if(previewZoom > previewZoomMax) previewZoom = previewZoomMax;
+  if (previewZoom > previewZoomMax) previewZoom = previewZoomMax;
   else if (previewZoom < previewZoomMin) previewZoom = previewZoomMin;
   labelPreviewZoom!.innerText = previewZoom + "%";
 
@@ -855,12 +855,12 @@ async function cbTriggerRender(): Promise<void> {
   // server update needed: need to run lilypond to test that the code is valid
   msl_Log("cbTriggerRender()", "starts", MsLilyLogPriority.low_tracking);
 
-  if(msl_Rendering == true) {
+  if (msl_Rendering == true) {
     msl_Log("cbTriggerRender()", "ends normally (early: rendering mutex).", MsLilyLogPriority.low_tracking);
     return;
   }
 
-  if(msl_AutoRender) {
+  if (msl_AutoRender) {
     msl_AutoRender = false;
     try {
       msl_Log("cbTriggerRender()", "calling handlerButtonRender()", MsLilyLogPriority.lowest_debug);
@@ -883,7 +883,7 @@ async function handlerButtonRender(): Promise<void> {
 
   msl_Log("handlerButtonRender()", "starts", MsLilyLogPriority.low_tracking);
 
-  if(msl_Rendering == true) {
+  if (msl_Rendering == true) {
     msl_Log("handlerButtonRender()", "ends normally (early: rendering mutex)", MsLilyLogPriority.medium_warnings);
     return;
   }
@@ -911,7 +911,7 @@ async function handlerButtonRender(): Promise<void> {
   try {
 
     const code: string | null = getCode();
-    if(!code) {
+    if (!code) {
       msl_Log("handlerButtonRender()", "failed because getCode() failed.", MsLilyLogPriority.high_errors);
       buttonRender.disabled = false;
       msl_Rendering = false;
@@ -954,7 +954,7 @@ async function handlerButtonRender(): Promise<void> {
   } // end if server responded
   else {
     msl_Log("handlerButtonRender()", 'Server returned a failure response (' + typeof(response) + ")'" , MsLilyLogPriority.high_errors);
-    if(imgPreviewElement)
+    if (imgPreviewElement)
       imgPreviewElement.src = "";
   }
 
@@ -989,7 +989,7 @@ async function insertImageAsInlinePicture(insertionPoint: Word.Range, uid: strin
     return false;
   }
 
-  if(Office.context.requirements.isSetSupported("WordApiDesktop", "1.3")) {
+  if (Office.context.requirements.isSetSupported("WordApiDesktop", "1.3")) {
     try {
       const drop = img.height * 3 / 10; // vertical align w/ text; rough estimate, generally fine
       img.getRange().font.position = -drop; // not available on Word for Web :'(
@@ -1022,7 +1022,7 @@ async function insertImageAsShape(insertionPoint: Word.Range, uid: string): Prom
 
   msl_Log("insertImageAsShape()", "starts", MsLilyLogPriority.low_tracking);
 
-  if(!getPNGDimensions(<string>renderBuffer.img)) {
+  if (!getPNGDimensions(<string>renderBuffer.img)) {
     msl_Log("insertImageAsShape()", "end early; getPNGDimensions() failed. Invalid image data; not inserting.", MsLilyLogPriority.high_errors);
     return false;
   }
@@ -1039,7 +1039,7 @@ async function insertImageAsShape(insertionPoint: Word.Range, uid: string): Prom
     img.load("textWrap");
     await img.context.sync(); // await img.load()
 
-    if(!img) {
+    if (!img) {
       msl_Log("insertImageAsShape()", "end early; insertPictureFromBase64() returned null image. Not inserting.", MsLilyLogPriority.high_errors);
       return false;
     }
@@ -1047,7 +1047,7 @@ async function insertImageAsShape(insertionPoint: Word.Range, uid: string): Prom
     img.select(true);
     img.altTextDescription = uid;
   
-    if(!renderBuffer.shapeOptions.isNullObject) {
+    if (!renderBuffer.shapeOptions.isNullObject) {
 
       img.allowOverlap = !!renderBuffer.shapeOptions.allowOverlap;
       img.rotation = Number(renderBuffer.shapeOptions.rotation)||0;
@@ -1056,7 +1056,7 @@ async function insertImageAsShape(insertionPoint: Word.Range, uid: string): Prom
 
       // wrap side only applies to specific wrap types
       const wrapType = renderBuffer.shapeOptions.textWrapType;
-      if((wrapType == "Square")||(wrapType == "Tight")||(wrapType == "Through")) {
+      if ((wrapType == "Square")||(wrapType == "Tight")||(wrapType == "Through")) {
         img.textWrap.side = renderBuffer.shapeOptions.textWrapSide as Word.ShapeTextWrapSide;
       }
       
@@ -1115,13 +1115,13 @@ async function handlerButtonInsert(): Promise<void> {
       await context.sync();
 
       var success = false;
-      if(checkBoxPageAttach.checked) {
+      if (checkBoxPageAttach.checked) {
         success = await insertImageAsShape(insertionPoint, uid); 
       } else {
         success = await insertImageAsInlinePicture(insertionPoint, uid);
       }
 
-      if(success) {
+      if (success) {
         await pushEditorsToXML(uid);
         buttonInsert!.disabled = false;
         buttonReplace!.disabled = false; // we've just inserted a new image ... need to allow replacement
@@ -1177,18 +1177,18 @@ async function handlerButtonReplace(): Promise<void> {
       // handleButtonInsert() without changes. If the image is only in ShapesCollection,
       // we need to copy out its properties, tick 'page-attach', and apply/restore the old
       // properties to the new image after it is inserted.
-      if((sumPics == 2)&&(pics.items[0].altTextDescription == shapes.items[0].altTextDescription)) {
+      if ((sumPics == 2)&&(pics.items[0].altTextDescription == shapes.items[0].altTextDescription)) {
         sumPics = 1;
       }
 
       duplicatesCount = await msl_XMLPartMgr.countDuplicates(imgUID);
 
-      if(sumPics == 1) {
+      if (sumPics == 1) {
 
-        if(pics.items.length == 1) { //user selected an InlinePicture
+        if (pics.items.length == 1) { //user selected an InlinePicture
                     
           //if image is unique, remove code from doc XML.
-          if(duplicatesCount == 0)
+          if (duplicatesCount == 0)
             await msl_XMLPartMgr.deleteByID(imgUID);
           pics.items[0].delete();
           checkBoxPageAttach!.checked = false;
@@ -1198,7 +1198,7 @@ async function handlerButtonReplace(): Promise<void> {
 
           checkBoxPageAttach!.checked = true; // set panel to floating for next insert
 
-          if(duplicatesCount == 0)
+          if (duplicatesCount == 0)
           await msl_XMLPartMgr.deleteByID(shapes.items[0].altTextDescription); // delete old code from XMLPart
 
           // store old shape properties in renderBuffer.shapeOptions for use by handlerButtonInsert()
@@ -1271,7 +1271,7 @@ async function handlerCountDuplicates(this: GlobalEventHandlers, ev: PointerEven
   try {
     await Word.run(async (context) => {
       const imgUID = await getSelectedImageUID(context);
-      if(imgUID) {
+      if (imgUID) {
         await msl_XMLPartMgr.countDuplicates(imgUID);
       } else {
         msl_Log("handlerCountDuplicates()", "no MsLily image selected. Cannot count duplicates.", MsLilyLogPriority.medium_warnings);
@@ -1304,14 +1304,14 @@ async function getSelectedImageUID(context: Word.RequestContext, newUID: string 
     return null;
   }  
 
-  if(haveDesktopAPI) { // desktop solution:
+  if (haveDesktopAPI) { // desktop solution:
     try {
       const shapes = sel.shapes;
       shapes.load("items/altTextDescription");
       await context.sync();
       countShapes = shapes.items.length;
-      if(countShapes == 1) {
-        if(newUID)
+      if (countShapes == 1) {
+        if (newUID)
         {
           shapes.items[0].altTextDescription = newUID;
           await context.sync();
@@ -1332,8 +1332,8 @@ async function getSelectedImageUID(context: Word.RequestContext, newUID: string 
       pics.load("items/altTextDescription");
       await context.sync();
       countShapes = pics.items.length;
-      if(countShapes == 1) {
-        if(newUID)
+      if (countShapes == 1) {
+        if (newUID)
         {
           pics.items[0].altTextDescription = newUID;
           await context.sync();
@@ -1348,7 +1348,7 @@ async function getSelectedImageUID(context: Word.RequestContext, newUID: string 
     }      
   }
 
-  if(imgUID && isMsLilyUID(imgUID)) {
+  if (imgUID && isMsLilyUID(imgUID)) {
     msl_Log("getSelectedImageUID()", "ends normally; found imgUID", MsLilyLogPriority.low_tracking);
     return imgUID;
   }
@@ -1368,12 +1368,11 @@ async function handlerEventSelectionChange(eventArgs: Office.DocumentSelectionCh
 
   let success = await Word.run(async (context) => {
 
-    // get MsLily image UID (if that's what is selected ...)
     var imgUID;
     try {
       msl_Log("handlerEventSelectionChange()", "call getSelectedImageUID()", MsLilyLogPriority.low_tracking);
-      imgUID = await getSelectedImageUID(context);
-      if(!imgUID) {
+      imgUID = await getSelectedImageUID(context); // checks UID exists & is valid
+      if (!imgUID) {
         msl_Log("handlerEventSelectionChange()", "ends normally; no MsLily image selected", MsLilyLogPriority.low_tracking);
         return false;
       }
@@ -1386,7 +1385,7 @@ async function handlerEventSelectionChange(eventArgs: Office.DocumentSelectionCh
     try {
       msl_Log("handlerEventSelectionChange()", "call msl_XMLPartMgr.getByID()", MsLilyLogPriority.lowest_debug);
       const node = await msl_XMLPartMgr.getByID(imgUID);
-      if(node) {
+      if (node) {
         setTextAreaContent(textareaSimple, node.codeSimple ?? "");
         setTextAreaContent(textareaAdvanced, node.codeAdvanced ?? "");
         return true;
@@ -1405,11 +1404,11 @@ async function handlerEventSelectionChange(eventArgs: Office.DocumentSelectionCh
       msl_Log("handlerEventSelectionChange()", error, MsLilyLogPriority.all_critical);
       return false;
     }
-    if(siblingPanelCount > 0) {
+    if (siblingPanelCount > 0) {
       msl_Log("handlerEventSelectionChange()", "call requestData()", MsLilyLogPriority.lowest_debug);
 
       const found = await requestData(imgUID);
-      if(found) {
+      if (found) {
         msl_Log("handlerEventSelectionChang()", "ends normally; called requestData()", MsLilyLogPriority.low_tracking);
         return true;
       }
@@ -1432,7 +1431,7 @@ async function handlerEventSelectionChange(eventArgs: Office.DocumentSelectionCh
       return false;
   }); // end Word.run()
 
-  if(success) {
+  if (success) {
     buttonReplace!.disabled = false;
   } else {
     buttonReplace!.disabled = true;
@@ -1453,7 +1452,7 @@ async function adjustRenderSize(): Promise<void>  {
   try {
     const origAdvText = textareaAdvanced.getValue();
     const matches = origAdvText.match("set-global-staff-size\\s*\\d+");
-    if(matches) {
+    if (matches) {
       const replacementText = "set-global-staff-size " + selectSize!.value;
       const newText = 
         origAdvText.replace(/set-global-staff-size\s*\d+/, replacementText);
@@ -1480,7 +1479,7 @@ async function adjustRenderSize(): Promise<void>  {
 async function adjustLineWidth(): Promise<void>  {
   msl_Log("adjustLineWidth()", "starts", MsLilyLogPriority.low_tracking);
   try {
-    if(!Office.context.requirements.isSetSupported("WordApiDesktop", "1.3")) {
+    if (!Office.context.requirements.isSetSupported("WordApiDesktop", "1.3")) {
       msl_Log("adjustLineWidth()", "WordApiDesktop 1.3 not supported. Image width must be manually set (A4 default width ~ 159mm).", MsLilyLogPriority.medium_warnings);
       msl_Log("adjustLineWidth()", "ends normally (no API)", MsLilyLogPriority.low_tracking);
       return;
@@ -1494,7 +1493,7 @@ async function adjustLineWidth(): Promise<void>  {
     const origAdvText = textareaAdvanced.getValue();
     const matches = origAdvText.match(new RegExp("^"+msl_PlaceholderDynamicLineWidth, "m"));
 
-    if(matches) {
+    if (matches) {
       Word.run(async (context) => {
 
         const pageSetup = context.document.pageSetup;
@@ -1561,7 +1560,7 @@ async function handleIncomingRequest(data: MsLilyBroadcastDataRequest): Promise<
     const requestUID = data.uid;
 
     msl_Log("handleIncomingRequest()", "checking UID is valid", MsLilyLogPriority.lowest_debug);
-    if(!isMsLilyUID(requestUID)) {
+    if (!isMsLilyUID(requestUID)) {
       msl_Log("handleIncomingRequest()", "ends early; incoming UID is not valid.", MsLilyLogPriority.medium_warnings);
       return;
     }
@@ -1569,7 +1568,7 @@ async function handleIncomingRequest(data: MsLilyBroadcastDataRequest): Promise<
     await Word.run(async () => {
       msl_Log("handleIncomingRequest()", "calling msl_XMLPartMgr.getByID()", MsLilyLogPriority.lowest_debug);
       const node = await msl_XMLPartMgr.getByID(requestUID);
-      if(node) {
+      if (node) {
           msl_Log("handleIncomingRequest()", "got requested data, calling BCMgr.postResponse()", MsLilyLogPriority.lowest_debug);
           msl_BroadcastMgr.postResponse(
           <MsLilyBroadcastDataResponse>{
@@ -1601,7 +1600,7 @@ async function handleIncomingResponse(data: MsLilyBroadcastDataResponse): Promis
 
     await Word.run(async (context) => { // save/update img  XML entry
       const imgUID = await getSelectedImageUID(context, newUID); // find/select our image, assign new UID
-      if(imgUID != newUID)
+      if (imgUID != newUID)
       {
         msl_Log("handleIncomingResponse()", "rec'd metadata, but error changing UID of image. Cannot save data.", MsLilyLogPriority.high_errors);
         return;
@@ -1636,7 +1635,7 @@ async function requestData(imgUID: string, timeout: number = msl_BroadcastReques
   while(timer < timeout) {
 
     // if nolonger waiting for a response ... break
-    if(!msl_BroadcastMgr.isWaiting()) {
+    if (!msl_BroadcastMgr.isWaiting()) {
       msl_Log("requestData()", "ends normally (data rec'd)", MsLilyLogPriority.low_tracking);
       return true;
     }

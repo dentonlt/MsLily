@@ -17,12 +17,42 @@ export const enum MsLilyLogPriority {
   lowest_debug = 20     // debug (all output)
 }
 
-export var msl_logConfig : MsLilyLogConfig = {
+const MsLilyLogPriorityFlags: Partial<Record<MsLilyLogPriority, string>> = {
+  [MsLilyLogPriority.all_critical]: "[C] ",
+  [MsLilyLogPriority.highest_throws]: "[T] ",
+  [MsLilyLogPriority.high_errors]: "[E] ",
+  [MsLilyLogPriority.medium_warnings]: "[W] ",
+};
+
+export var msl_LogConfig : MsLilyLogConfig = {
   enabled: true,
   verbosity: MsLilyLogPriority.high_errors,
   maxLogSize: 20000,
   taskpaneLogElement: null
 };
+
+
+function formatMessage(msg: unknown): string {
+  
+  if (msg instanceof OfficeExtension.Error) {
+    const debug = msg.debugInfo ? ` ${safeStringify(msg.debugInfo)}` : "";
+    return `${msg.code}: ${msg.message}${debug}`;
+  }
+
+  if (msg instanceof Error) return msg.stack ?? msg.message;
+
+  if (typeof msg === "string") return msg;
+
+  return safeStringify(msg);
+}
+
+function safeStringify(value: unknown): string {
+  try {
+    return JSON.stringify(value) ?? String(value);
+  } catch {
+    return String(value);
+  }
+}
 
 /**
  * Log messages to console & HTML element
@@ -36,47 +66,27 @@ export var msl_logConfig : MsLilyLogConfig = {
  * @param verbosity - optional; see enum MsLilyLogPriority
  * 
  */
-export function msl_Log(where : string, msg: any, priority: MsLilyLogPriority = 5): void {
+export function msl_Log(where : string, msg: any, priority: MsLilyLogPriority = MsLilyLogPriority.medium_warnings): void {
 
   try {
-    if(priority > msl_logConfig.verbosity) return;
+    if(priority > msl_LogConfig.verbosity) return;
 
-    var flag: string = "";
-    switch (priority) {
-      case MsLilyLogPriority.all_critical:
-        flag = "[C]";
-        break;
-      
-      case MsLilyLogPriority.highest_throws:
-        flag = "[T]";
-        break;
-      
-      case MsLilyLogPriority.high_errors:
-        flag = "[E]";
-        break;
-
-      case MsLilyLogPriority.medium_warnings:
-        flag = "[W]";
-        break;
-
-      case MsLilyLogPriority.lowest_debug:
-      case MsLilyLogPriority.low_tracking:
-      default:
-        break;
-    }
-
-    const out = (msg instanceof OfficeExtension.Error
-        ? `${flag} ${where}: ${msg.code}: ${msg.message} ${JSON.stringify(msg.debugInfo)}`
-        : `${flag} ${where}: ${String(msg)}`);
+    const out = `${MsLilyLogPriorityFlags[priority] ?? ""}${where}: ${formatMessage(msg)}`;
         
-    console.log(out);
+    if(priority < MsLilyLogPriority.medium_warnings)
+      console.error(out);
+    else if (priority < MsLilyLogPriority.low_tracking)
+      console.warn(out);
+    else console.log(out);
 
-    const e = msl_logConfig.taskpaneLogElement;
+    const e = msl_LogConfig.taskpaneLogElement;
     if(!e) return;
-    e.value = (e.value + `${out}\n`).slice(-msl_logConfig.maxLogSize);
+    e.value = (e.value + `${out}\n`).slice(-msl_LogConfig.maxLogSize);
     e.scrollTop = e.scrollHeight;
-  } catch {
+
+  } catch (error) {
     // swallow errors
+    console.error("msl_Log() caught error: " + error);
   }
 
 }
