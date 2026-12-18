@@ -6,10 +6,13 @@ MsLily v2 - see github.com/dentonlt/MsLily2
 import axios from 'axios';
 
 // MsLily modules
-import { MsLilyLogPriority, msl_logConfig, msl_Log } from './MsLilyLogging';  
 import MsLilyXMLPartManager, { MsLilyXMLPartNode } from './MsLilyXMLPartMgr';
 import MsLilyBroadcastManager, { MsLilyBroadcastDataRequest, MsLilyBroadcastDataResponse } from './MsLilyBroadcastMgr';
 import MsLilyTextArea from './MsLilyTextArea';
+import { MsLilyLogPriority, msl_logConfig, msl_Log } from './MsLilyLogging';
+  msl_logConfig.verbosity = MsLilyLogPriority.medium_warnings;
+  msl_logConfig.enabled = true;
+  msl_logConfig.maxLogSize = 20000;
 
 // MARK: TYPES & CONST
 //////
@@ -297,8 +300,8 @@ async function initHTMLElements(info: any): Promise<void> {
 
     // Dev things
     if (process.env.NODE_ENV === "development") {
-      msl_Log("", navigator.userAgent);    
-      // msl_Log("apiToken = " + apiToken);
+      msl_Log("initHTMLElements()", navigator.userAgent, MsLilyLogPriority.lowest_debug);    
+      msl_Log("initHTMLElements()", "apiToken = " + apiToken, MsLilyLogPriority.lowest_debug);
 
       var e = getElement<HTMLButtonElement>("#button-deleteAllXML");
         e.onclick = handlerButtonDeleteAllXML;
@@ -515,19 +518,28 @@ async function setTextAreaContent(el: MsLilyTextArea, text: string): Promise<voi
 
 /** checks for msl_VarNameHead at start of uid string */
 function isMsLilyUID(uid: string | null): boolean {
-  if(!uid)
+  msl_Log("isMsLilyUID()", "starts", MsLilyLogPriority.low_tracking);
+  
+  if(!uid) {
+    msl_Log("isMsLilyUID()", "ends normally (false on null)", MsLilyLogPriority.low_tracking);
     return false;
+  }
 
   const len = msl_VarNameHead.length;
 
-  if(uid.length <= len)
+  if(uid.length <= len) {
+    msl_Log("isMsLilyUID()", "ends normally (false)", MsLilyLogPriority.low_tracking);
     return false; // too short to be valid UID
+  }
 
   const uidHead = uid.slice(0, len);
   
-  if(uidHead == msl_VarNameHead)
+  if(uidHead == msl_VarNameHead) {
+    msl_Log("isMsLilyUID()", "ends normally (true)", MsLilyLogPriority.low_tracking);
     return true;
+  }
 
+  msl_Log("isMsLilyUID()", "ends normally (false by exclusion)", MsLilyLogPriority.low_tracking);
   return false;
 }
 
@@ -844,7 +856,7 @@ async function cbTriggerRender(): Promise<void> {
   msl_Log("cbTriggerRender()", "starts", MsLilyLogPriority.low_tracking);
 
   if(msl_Rendering == true) {
-    msl_Log("cbTriggerRender()", "ends normally (early: rendering mutex).", MsLilyLogPriority.medium_warnings);
+    msl_Log("cbTriggerRender()", "ends normally (early: rendering mutex).", MsLilyLogPriority.low_tracking);
     return;
   }
 
@@ -1282,17 +1294,17 @@ async function getSelectedImageUID(context: Word.RequestContext, newUID: string 
   msl_Log("getSelectedImageUID()", "starts", MsLilyLogPriority.low_tracking);
   const sel = context.document.getSelection();
   var countShapes: number = 0;
-  var imgUID: string = "";
-  var desktopOk: boolean = false;
+  var imgUID: string | null = null;
+  var haveDesktopAPI: boolean = false;
 
   try {
-    desktopOk = Office.context.requirements.isSetSupported("WordApiDesktop", "1.2");
+    haveDesktopAPI = Office.context.requirements.isSetSupported("WordApiDesktop", "1.2");
   } catch (error) {
     msl_Log("getSelectedImageUID()", error, MsLilyLogPriority.all_critical);
     return null;
   }  
 
-  if(desktopOk) { // desktop solution:
+  if(haveDesktopAPI) { // desktop solution:
     try {
       const shapes = sel.shapes;
       shapes.load("items/altTextDescription");
@@ -1336,7 +1348,7 @@ async function getSelectedImageUID(context: Word.RequestContext, newUID: string 
     }      
   }
 
-  if(isMsLilyUID(imgUID)) {
+  if(imgUID && isMsLilyUID(imgUID)) {
     msl_Log("getSelectedImageUID()", "ends normally; found imgUID", MsLilyLogPriority.low_tracking);
     return imgUID;
   }
@@ -1544,18 +1556,22 @@ async function sendPostRequest(url: string, data: POSTData): Promise<POSTRespons
 
 async function handleIncomingRequest(data: MsLilyBroadcastDataRequest): Promise<void> {
   msl_Log("handleIncomingRequest()", "starts", MsLilyLogPriority.low_tracking);
-  const requestUID = data.uid;
   
-  if(!isMsLilyUID(requestUID)) {
-    msl_Log("handleIncomingRequest()", "ends early; incoming UID is not valid.", MsLilyLogPriority.medium_warnings);
-    return;
-  }
-
   try { // search for that UID in XML ...
+    const requestUID = data.uid;
+
+    msl_Log("handleIncomingRequest()", "checking UID is valid", MsLilyLogPriority.lowest_debug);
+    if(!isMsLilyUID(requestUID)) {
+      msl_Log("handleIncomingRequest()", "ends early; incoming UID is not valid.", MsLilyLogPriority.medium_warnings);
+      return;
+    }
+
     await Word.run(async () => {
+      msl_Log("handleIncomingRequest()", "calling msl_XMLPartMgr.getByID()", MsLilyLogPriority.lowest_debug);
       const node = await msl_XMLPartMgr.getByID(requestUID);
       if(node) {
-         msl_BroadcastMgr.postResponse(
+          msl_Log("handleIncomingRequest()", "got requested data, calling BCMgr.postResponse()", MsLilyLogPriority.lowest_debug);
+          msl_BroadcastMgr.postResponse(
           <MsLilyBroadcastDataResponse>{
             typeof: "MsLilyBroadcastDataResponse",
             uid: requestUID,
@@ -1573,15 +1589,16 @@ async function handleIncomingRequest(data: MsLilyBroadcastDataRequest): Promise<
 
 /** assign incoming data to the  */
 async function handleIncomingResponse(data: MsLilyBroadcastDataResponse): Promise<void> {
-  msl_Log("handleIncomingResponse()", "runs", MsLilyLogPriority.low_tracking);
+  msl_Log("handleIncomingResponse()", "starts", MsLilyLogPriority.low_tracking);
 
-  const node = <MsLilyXMLPartNode>(data.dat1); // read incoming data ...
-
-  setTextAreaContent(textareaSimple, node.codeSimple ?? "");
-  setTextAreaContent(textareaAdvanced, node.codeAdvanced ?? "");
-
-  const newUID = getNewImageTag(); // now, assign a new UID ...
   try {
+    const node = <MsLilyXMLPartNode>(data.dat1); // read incoming data ...
+
+    setTextAreaContent(textareaSimple, node.codeSimple ?? "");
+    setTextAreaContent(textareaAdvanced, node.codeAdvanced ?? "");
+
+    const newUID = getNewImageTag(); // now, assign a new UID ...
+
     await Word.run(async (context) => { // save/update img  XML entry
       const imgUID = await getSelectedImageUID(context, newUID); // find/select our image, assign new UID
       if(imgUID != newUID)
@@ -1645,11 +1662,6 @@ async function requestData(imgUID: string, timeout: number = msl_BroadcastReques
 Office.onReady(async (info) => {
 
   msl_Log("Office.onReady()", "starts", MsLilyLogPriority.low_tracking);
-
-  // settings
-  msl_logConfig.verbosity = MsLilyLogPriority.low_tracking;
-  msl_logConfig.enabled = true;
-  msl_logConfig.maxLogSize = 20000;
 
   // find & init HTML elements in our taskpane
   try {

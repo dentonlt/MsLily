@@ -129,6 +129,7 @@ export default class MsLilyBroadcastManager {
         this.log("postmaster()", `ignoring unknown message: ${msg}`, MsLilyLogPriority.medium_warnings);
         break;
     }
+
   }
 
   // MARK: public
@@ -141,10 +142,10 @@ export default class MsLilyBroadcastManager {
     this.bc = new BroadcastChannel(msl_BroadcastChannel); // listen on channel
 
     if(this.bc) {
-        this.bc.onmessage = (ev) => { this.postmaster(ev); }; // attach message handler
+      this.bc.onmessage = (ev) => { this.postmaster(ev); }; // attach message handler
     } else {
-        this.log("constructor()", "failed to allocate BroadcastChannel handle. Cannot communicate.", MsLilyLogPriority.all_critical);
-        throw new Error("MsLilyBroadcastManager::constructor(): failed to allocate BroadcastChannel handle. Cannot communicate.");
+      this.log("constructor()", "failed to allocate BroadcastChannel handle. Cannot communicate.", MsLilyLogPriority.all_critical);
+      throw new Error("MsLilyBroadcastManager::constructor(): failed to allocate BroadcastChannel handle. Cannot communicate.");
     }
   }
 
@@ -184,24 +185,25 @@ export default class MsLilyBroadcastManager {
         sleepMilliseconds = 0;
     }
 
-  this.log("ping()", "posting ping", MsLilyLogPriority.lowest_debug);
-  this.countListeners = 0;
-  this.bc.postMessage("ping");
+    this.log("ping()", "posting ping", MsLilyLogPriority.lowest_debug);
+    this.countListeners = 0;
+    this.bc.postMessage("ping");
 
-  try {
-    await this.sleep(sleepMilliseconds);
-  } catch (error) {
-    this.log("ping()", error, MsLilyLogPriority.all_critical);
-    return -1;
-  };
+    try {
+      await this.sleep(sleepMilliseconds);
+    } catch (error) {
+      this.log("ping()", error, MsLilyLogPriority.all_critical);
+      return -1;
+    };
 
-  return this.countListeners;
+    this.log("ping()", `${this.countListeners} listeners`, MsLilyLogPriority.lowest_debug);
+    return this.countListeners;
 
   }
 
   /** broadcast a request for data (seek data from caller); throws on error.*/
   postRequest(requestDetails : MsLilyBroadcastDataRequest) {
-   this.log("postRequest()", "starts", MsLilyLogPriority.low_tracking);
+    this.log("postRequest()", "starts", MsLilyLogPriority.low_tracking);
     if(this.bc) {
       this.bc?.postMessage(<MsLilyBroadcastMessage>{
         typeof : "MsLilyBroadcastMessage",
@@ -227,9 +229,9 @@ export default class MsLilyBroadcastManager {
         data : responseDetails
         });
     } else {
-        const msg = "bc not set ... cannot use BroadcastChannel.";
-        this.log("postResponse()", msg, MsLilyLogPriority.all_critical);
-        throw new Error("postResponse(): " + msg);
+      const msg = "bc not set ... cannot use BroadcastChannel.";
+      this.log("postResponse()", msg, MsLilyLogPriority.all_critical);
+      throw new Error("postResponse(): " + msg);
     }
     this.log("postResponse()", "ends normally", MsLilyLogPriority.low_tracking);
   }

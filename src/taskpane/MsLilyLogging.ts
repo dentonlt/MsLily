@@ -41,9 +41,33 @@ export function msl_Log(where : string, msg: any, priority: MsLilyLogPriority = 
   try {
     if(priority > msl_logConfig.verbosity) return;
 
+    var flag: string = "";
+    switch (priority) {
+      case MsLilyLogPriority.all_critical:
+        flag = "[C]";
+        break;
+      
+      case MsLilyLogPriority.highest_throws:
+        flag = "[T]";
+        break;
+      
+      case MsLilyLogPriority.high_errors:
+        flag = "[E]";
+        break;
+
+      case MsLilyLogPriority.medium_warnings:
+        flag = "[W]";
+        break;
+
+      case MsLilyLogPriority.lowest_debug:
+      case MsLilyLogPriority.low_tracking:
+      default:
+        break;
+    }
+
     const out = (msg instanceof OfficeExtension.Error
-        ? `${where}: ${msg.code}: ${msg.message} ${JSON.stringify(msg.debugInfo)}`
-        : `${where}: ${String(msg)}`);
+        ? `${flag} ${where}: ${msg.code}: ${msg.message} ${JSON.stringify(msg.debugInfo)}`
+        : `${flag} ${where}: ${String(msg)}`);
         
     console.log(out);
 
