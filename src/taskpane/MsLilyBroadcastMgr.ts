@@ -10,7 +10,7 @@ import { MsLilyLogPriority, msl_logConfig, msl_Log } from './MsLilyLogging';
 //////
 
 /* UID for MsLily BroadcastChannel */
-const msl_BroadcastChannel : string = "msl_BroadcastChannel";
+const msl_BroadcastChannel: string = "msl_BroadcastChannel";
 
 /** when requesting image metadata from other taskpanes, caller fills this */
 export interface MsLilyBroadcastDataRequest {
@@ -199,7 +199,7 @@ export default class MsLilyBroadcastManager {
 
   }
 
-    /** broadcast a request for data (seek data from caller); throws on error.*/
+  /** broadcast a request for data (seek data from caller); throws on error.*/
   postRequest(requestDetails : MsLilyBroadcastDataRequest) {
    this.log("postRequest()", "starts", MsLilyLogPriority.low_tracking);
     if(this.bc) {
