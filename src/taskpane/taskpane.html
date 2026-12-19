@@ -70,7 +70,8 @@
                             <option>600</option>
                             <option>1200</option>
                         </select>
-                    </span><input type="checkbox" id="checkbox-ragged-right" name="checkbox-ragged-right" value="value"><label for="checkbox-ragged-right">ragged-right</label>
+                    </span>
+                    <input type="checkbox" id="checkbox-ragged-right" name="checkbox-ragged-right" value="value"><label for="checkbox-ragged-right">ragged-right</label>
                     <input type="checkbox" id="checkbox-transparent" name="checkbox-transparent" value="value"><label for="checkbox-transparent">transparent</label>
                     <input type="checkbox" id="checkbox-pageAttach" name="checkbox-pageAttach" value="value"><label for="checkbox-pageAttach">page-attach</label>
                 </div>
@@ -113,6 +114,17 @@
                         <button id="button-fixDuplicateUIDs" class="button-console">findDuplicateUIDs</button>
                         <button id="button-countDuplicates" class="button-console">countDuplicates</button>
                         <button id="button-getXML" class="button-console">getXML</button>
+                        <span id="span-select-verbosity">
+                        <span id="label-select-verbosity">verbosity:</span>
+                        <select id="select-verbosity">
+                            <option>critical</option>
+                            <option>throws</option>
+                            <option>errors</option>
+                            <option>warnings</option>
+                            <option>tracking</option>
+                            <option>debug</option>
+                        </select>
+                    </span>
                     </div>
                     <textarea id="output-text" rows="30" placeholder="[log output]" readonly></textarea>
                 </div>

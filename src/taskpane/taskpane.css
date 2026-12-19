@@ -100,7 +100,7 @@ div#div-checkbox-row-editor,
 
 div#div-button-row-img-preview,
 div#wrapper-console {
-  display: none; /* hidden at startup */
+  display: block;
 }
 
 input[type="checkbox"] {

@@ -10,7 +10,7 @@ import MsLilyXMLPartManager, { MsLilyXMLPartNode } from './MsLilyXMLPartMgr';
 import MsLilyBroadcastManager, { MsLilyBroadcastDataRequest, MsLilyBroadcastDataResponse } from './MsLilyBroadcastMgr';
 import MsLilyTextArea from './MsLilyTextArea';
 import { MsLilyLogPriority, msl_LogConfig, msl_Log, ShapeOptions, RenderBuffer, msl_getPNGDimensions, getElement, msl_sleep } from './MsLilyUtils';
-  msl_LogConfig.verbosity = MsLilyLogPriority.lowest_debug;
+  msl_LogConfig.verbosity = MsLilyLogPriority.medium_warnings;
   msl_LogConfig.enabled = true;
   msl_LogConfig.maxLogSize = 20000;
 
@@ -67,6 +67,7 @@ var headingIconConsole: HTMLDivElement;
 var headingPreview: HTMLDivElement;
 var buttonRowPreview: HTMLDivElement;
 var headingIconPreview: HTMLDivElement;
+var selectVerbosity: HTMLSelectElement;
 
 //// flags, settings, objects
 var msl_taskpaneWidth: number = 450;
@@ -197,6 +198,7 @@ async function initHTMLElements(info: any): Promise<void> {
     headingPreview = getElement<HTMLDivElement>("#heading-img-preview");    
     buttonRowPreview = getElement<HTMLDivElement>("#div-button-row-img-preview");
     headingIconPreview = getElement<HTMLDivElement>("#heading-icon-img-preview");
+    selectVerbosity = getElement<HTMLSelectElement>("#select-verbosity");
     
   } catch (error) {
     msl_Log("initHTMLElements()", error, MsLilyLogPriority.all_critical);
@@ -272,6 +274,14 @@ async function initHTMLElements(info: any): Promise<void> {
 
       e = getElement<HTMLButtonElement>("#button-getXML");
         e.onclick = handlerButtonGetXML;
+
+      selectVerbosity.selectedIndex = msl_LogConfig.verbosity;
+      selectVerbosity.onclick = () => {
+        if(selectVerbosity.selectedIndex < 0)
+          selectVerbosity.selectedIndex = 0;
+        msl_LogConfig.verbosity = selectVerbosity.selectedIndex;
+      
+      }
     }
 
   } catch (error) {
@@ -1061,7 +1071,7 @@ async function handlerButtonReplace(): Promise<void> {
 
         if (pics.items.length == 1) { //user selected an InlinePicture
                     
-          //if image is unique, remove code from doc XML.
+          //if image is unique, remove old code from doc XML.
           if (duplicatesCount == 0)
             await msl_XMLPartMgr.deleteByID(imgUID);
           pics.items[0].delete();
@@ -1426,7 +1436,7 @@ async function sendPostRequest(url: string, data: POSTData): Promise<POSTRespons
   }
 } 
 
-
+/* check incoming message: if valid UID & we have code, call msl_BroadcastMgr.postResponse(). */
 async function handleIncomingRequest(data: MsLilyBroadcastDataRequest): Promise<void> {
   msl_Log("handleIncomingRequest()", "starts", MsLilyLogPriority.low_tracking);
   

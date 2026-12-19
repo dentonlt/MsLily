@@ -11,10 +11,10 @@ interface MsLilyLogConfig {
 export const enum MsLilyLogPriority {
   all_critical = 0,     // critical
   highest_throws = 1,   // throws
-  high_errors = 5,      // errors
-  medium_warnings = 10, // warnings
-  low_tracking = 15,    // tracking (method start/stop)
-  lowest_debug = 20     // debug (all output)
+  high_errors = 2,      // errors
+  medium_warnings = 3, // warnings
+  low_tracking = 4,    // tracking (method start/stop)
+  lowest_debug = 5     // debug (all output)
 }
 
 const MsLilyLogPriorityFlags: Partial<Record<MsLilyLogPriority, string>> = {
