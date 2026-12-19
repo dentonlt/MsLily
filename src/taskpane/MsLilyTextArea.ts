@@ -93,14 +93,14 @@ export default class MsLilyTextArea {
     this.ta.addEventListener("input", () => this.cbTextAreaInput()); 
     this.ta.spellcheck = false; // disable spell check
     this.setKeyUpListener( (event : KeyboardEvent) => {
-      if((event.ctrlKey == true)&&(event.altKey == event.shiftKey == false)) {            
-          if(event.code == "KeyY") {
-            event.preventDefault();
-            this.redo();
-          } else if (event.code == "KeyZ") {  
-            event.preventDefault();
-            this.undo();
-          }
+      if(event.ctrlKey&&!event.shiftKey&&!event.altKey) {        
+        if(event.code == "KeyZ") {
+          event.preventDefault();
+          this.undo();
+        } else if (event.code == "KeyY") {  
+          event.preventDefault();
+          this.redo();
+        }
       }
     }); 
   }

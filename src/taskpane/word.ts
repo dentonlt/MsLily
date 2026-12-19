@@ -14,8 +14,7 @@ import { MsLilyLogPriority, msl_LogConfig, msl_Log, ShapeOptions, RenderBuffer, 
   msl_LogConfig.enabled = true;
   msl_LogConfig.maxLogSize = 20000;
 
-
-  // MARK: TYPES & CONST
+// MARK: TYPES & CONST
 //////
 
 // Interfaces
@@ -81,7 +80,7 @@ var previewZoomStep = 10;
 var msl_XMLPartMgr: MsLilyXMLPartManager; // initialised in OnReady()
 var msl_BroadcastMgr: MsLilyBroadcastManager; // initialised in OnReady()
 
-/* ctrl+z / ctrl+shift+z are captured by MsLilyTextArea */
+/* undo/redo are captured by MsLilyTextArea */
 const msl_KeyboardShortuts: ReadonlyMap<string, () => void | Promise<void>> = new Map([
   ["KeyR", handlerButtonRender],
   ["KeyI", handlerButtonInsert],
