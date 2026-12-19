@@ -57,9 +57,7 @@ All being well, start the server. The first time this runs, it will make and pla
 
 # History
 
-This is a complete rewrite of [MsLily](https://www.dentonlt.com/mslily), the original VSTO-based Word Add-in performing the same tasks. I wrote the latter around 2016 and it still works ... but Microsoft is moving away from VSTO.
-
-MsLily2 is lighter, faster, and open source.
+This is a complete rewrite of [MsLily](https://www.dentonlt.com/mslily), the original VSTO-based Word Add-in that I wrote for performing the same tasks. V1 started in 2016 and it still works ... but Microsoft is moving away from VSTO. This rewrite is lighter, faster, and open source.
 
 # Changes
 
@@ -71,10 +69,10 @@ MsLily2 is lighter, faster, and open source.
 I'll call the project 'beta' and make a proper release when the following are complete:
 
 - ~~copy/paste-between-documents support~~
-- error handling & messaging
-- installer for Windows installations
-- auto-preview of user's image
-- auto-display lilypond error messages
+- ~~error handling & messaging~~
+- installer for Windows Desktop
+- ~~auto-preview of user's image~~
+- ~~auto-display lilypond error messages~~
 
 # Contact
 
