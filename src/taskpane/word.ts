@@ -9,12 +9,13 @@ import axios from 'axios';
 import MsLilyXMLPartManager, { MsLilyXMLPartNode } from './MsLilyXMLPartMgr';
 import MsLilyBroadcastManager, { MsLilyBroadcastDataRequest, MsLilyBroadcastDataResponse } from './MsLilyBroadcastMgr';
 import MsLilyTextArea from './MsLilyTextArea';
-import { MsLilyLogPriority, msl_LogConfig, msl_Log } from './MsLilyLogging';
+import { MsLilyLogPriority, msl_LogConfig, msl_Log, ShapeOptions, RenderBuffer, msl_getPNGDimensions, getElement, msl_sleep } from './MsLilyUtils';
   msl_LogConfig.verbosity = MsLilyLogPriority.lowest_debug;
   msl_LogConfig.enabled = true;
   msl_LogConfig.maxLogSize = 20000;
 
-// MARK: TYPES & CONST
+
+  // MARK: TYPES & CONST
 //////
 
 // Interfaces
@@ -28,42 +29,6 @@ interface POSTData {
 interface POSTResponse {
   message: string;
   img?: string;
-}
-
-/**
- * for handlerReplace() to provide floating Shape details to handlerButtonInsert() 
- */
-interface ShapeOptions {
-  isNullObject: boolean;
-  uid: string;
-  top: number;
-  left: number;
-  heightPixels: number;
-  widthPixels: number;
-  heightPoints: number;
-  widthPoints: number;
-  allowOverlap: boolean;
-  rotation: number;
-  textWrapType: Word.ShapeTextWrapType | "Inline" | "Square" | "Tight" | "Through" | "TopBottom" | "Behind" | "Front",
-  textWrapSide: Word.ShapeTextWrapSide | "None" | "Both" | "Left" | "Right" | "Largest"
-}
-
-/**
- * buffer for IPC (post-render, post-selection).
- * 
- * @remarks
- * uid is set during document SelectionChange handler. When selection includes
- * a MsLily image as a floating Shape, the alt text from that image is put into
- * uid. On replace, that uid is used to transfer settings from the old shape.
-*/
-interface RenderBuffer {
-  uid: string;
-  codeSimple: string;
-  codeAdvanced: string;
-  img?: string;
-  message: string;
-  resolution: number;
-  shapeOptions: ShapeOptions;
 }
 
 //// API Token Management
@@ -107,7 +72,6 @@ var headingIconPreview: HTMLDivElement;
 var msl_taskpaneWidth: number = 450;
 var msl_AutoRender = false;
 var msl_Rendering = false; // mutex
-var renderResolution = 300;
 var previewZoom = 100;
 var previewZoomMax = 250;
 var previewZoomMin = 50;
@@ -197,14 +161,6 @@ const msl_BroadcastRequestTimeout: number = 500; //ms
 
 // MARK: SUPPORT, UI
 ///////////
-
-/** jig to find & validate element; throws on error. Helper for initHTMLElements() */
-function getElement<T extends HTMLElement>(selector: string): T {
-  const el = document.querySelector<T>(selector); // returns null or matching elsements
-  if (!el)
-    throw new Error("getElement(): element for " + selector + " not found.")
-  return el;
-} 
 
 /** support for OnReady(). Finds & initializes HTML elements */ 
 async function initHTMLElements(info: any): Promise<void> {
@@ -339,74 +295,6 @@ async function initHTMLElements(info: any): Promise<void> {
   }     
 }
 
-/** Kudos to GeeksForGeeks. Adapted from:
- * https://www.geeksforgeeks.org/javascript/how-to-wait-n-seconds-in-javascript/
-*/
-async function sleep(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-/** tests whether binaryData matches PNG format. Returns true/false.
-   * */
-function getPNGDimensions(binaryData: string): boolean {
-  msl_Log("getPNGDimensions()", "starts", MsLilyLogPriority.low_tracking);
-  
-  // convert binaryData from base64 string to Uint8Array
-  const bin = atob(binaryData);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) {
-    bytes[i] = bin.charCodeAt(i);
-  }
-
-  if (bytes.length < 29) {
-    msl_Log("getPNGDimensions()", "ends early; incoming data too short for PNG. False.", MsLilyLogPriority.high_errors);
-    return false;
-  }
-
-  // set up DataView on incoming binaryData ...
-  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-
-  // check for 8-byte PNG signature (https://www.w3.org/TR/png-3/#5PNG-file-signature)
-  if (!(dv.getUint32(0) == 0x89504E47 && dv.getUint32(4) == 0x0D0A1A0A)) {
-    msl_Log("getPNGDimensions()", "ends early; header signature incorrect.", MsLilyLogPriority.high_errors);
-    return false;
-  }
-    
-  // Look for opening IHDR Chunk 0x49484452 (https://www.w3.org/TR/png-3/#11IHDR)
-  if (dv.getUint32(12) != 0x49484452) {
-    msl_Log("getPNGDimensions()", "ends early; IHDR chunk incorrect.", MsLilyLogPriority.high_errors);
-    return false;
-  }
-    
-  // read IHDR chunk data ... 
-  renderBuffer.shapeOptions.widthPixels = dv.getUint32(16);            // Bytes 16-19
-  renderBuffer.shapeOptions.heightPixels = dv.getUint32(20);           // Bytes 20-23
-
-  // convert to points
-  renderBuffer.shapeOptions.widthPoints = Math.round((renderBuffer.shapeOptions.widthPixels / renderResolution)*72);
-  renderBuffer.shapeOptions.heightPoints = Math.round((renderBuffer.shapeOptions.heightPixels / renderResolution)*72);
-
-  // we don't use these
-  /*bitDepth: dv.getUint8(24),           // Byte 24
-  colorType: dv.getUint8(25),          // Byte 25
-  compressionMethod: dv.getUint8(26),  // Byte 26
-  filterMethod: dv.getUint8(27),       // Byte 27
-  interlaceMethod: dv.getUint8(28)     // Byte 28*/
-
-  // we -could- now get the DPI from the pHYs chunk 0x70485973 (https://www.w3.org/TR/png-3/#11pHYs)
-  // ... but let's not. Parsing the header means code to write, check and maintain.
-  // Shortcut: we store the handlerButtonRender() render resolution in renderBuffer.resolution.
-
-  msl_Log("getPNGDimensions()", "PNG dimensions read: " + renderBuffer.shapeOptions.widthPixels + " x " + renderBuffer.shapeOptions.heightPixels, MsLilyLogPriority.lowest_debug);
-  msl_Log("getPNGDimensions()", "ends normally", MsLilyLogPriority.low_tracking);
-  return true;
-}
-
-/** generate new MsLily image UID */
-function getNewImageTag(): string {
-  return msl_VarNameHead + crypto.randomUUID();
-}
-
 /** set taskpane width (requires TaskPaneApi 1.1) */
 function setTaskpaneWidth(): void {
   if (!Office.context.requirements.isSetSupported('TaskPaneApi', '1.1')) {
@@ -480,6 +368,11 @@ async function setTextAreaContent(el: MsLilyTextArea, text: string): Promise<voi
     msl_Log("setTextAreaContent()", error, MsLilyLogPriority.all_critical);
     throw error;
   }
+}
+
+/** generate new MsLily image UID */
+function getNewImageUID(): string {
+  return msl_VarNameHead + crypto.randomUUID();
 }
 
 /** checks for msl_VarNameHead at start of uid string */
@@ -668,7 +561,7 @@ async function fixDuplicateImageUIDs(): Promise<number> {
               if (first) { // ignore first appearance of the UID ... it's the 'original'
                 first = false; 
               } else {
-                XML.id = getNewImageTag();
+                XML.id = getNewImageUID();
                 shape.altTextDescription = XML.id;
                 await msl_XMLPartMgr.add(XML); // catch outside Word.run()
                 await context.sync(); // catch outside Word.run()
@@ -1003,8 +896,8 @@ async function insertImageAsShape(insertionPoint: Word.Range, uid: string): Prom
 
   msl_Log("insertImageAsShape()", "starts", MsLilyLogPriority.low_tracking);
 
-  if (!getPNGDimensions(<string>renderBuffer.img)) {
-    msl_Log("insertImageAsShape()", "end early; getPNGDimensions() failed. Invalid image data; not inserting.", MsLilyLogPriority.high_errors);
+  if (!msl_getPNGDimensions(renderBuffer)) {
+    msl_Log("insertImageAsShape()", "end early; msl_getPNGDimensions() failed. Invalid image data; not inserting.", MsLilyLogPriority.high_errors);
     return false;
   }
 
@@ -1092,7 +985,7 @@ async function handlerButtonInsert(): Promise<void> {
 
       const sel = context.document.getSelection();
       const insertionPoint = sel.getRange("After"); // collapse to end of selected range
-      const uid: string = getNewImageTag();
+      const uid: string = getNewImageUID();
       await context.sync();
 
       var success = false;
@@ -1577,7 +1470,7 @@ async function handleIncomingResponse(data: MsLilyBroadcastDataResponse): Promis
     setTextAreaContent(textareaSimple, node.codeSimple ?? "");
     setTextAreaContent(textareaAdvanced, node.codeAdvanced ?? "");
 
-    const newUID = getNewImageTag(); // now, assign a new UID ...
+    const newUID = getNewImageUID(); // now, assign a new UID ...
 
     await Word.run(async (context) => { // save/update img  XML entry
       const imgUID = await getSelectedImageUID(context, newUID); // find/select our image, assign new UID
@@ -1622,7 +1515,7 @@ async function requestData(imgUID: string, timeout: number = msl_BroadcastReques
     }
 
     try {
-    await sleep(100); // sleep 100ms 
+    await msl_sleep(100); // sleep 100ms 
     } catch (error) {
       msl_Log("requestData()", error, MsLilyLogPriority.all_critical);
       return false;

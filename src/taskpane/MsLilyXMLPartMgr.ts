@@ -1,6 +1,6 @@
 /* MsLilyXMLPartManager */
 
-import { MsLilyLogPriority, msl_LogConfig, msl_Log } from './MsLilyLogging';  
+import { MsLilyLogPriority, msl_LogConfig, msl_Log } from './MsLilyUtils';  
 
 // container for data pushed into XML tree.
 export interface MsLilyXMLPartNode {

@@ -2,7 +2,7 @@
 // 
 // Wraps an HTML TextArea element, provides alternative undo/redo history management
 
-import { MsLilyLogPriority, msl_LogConfig, msl_Log } from './MsLilyLogging';  
+import { MsLilyLogPriority, msl_LogConfig, msl_Log } from './MsLilyUtils';  
 
 // MARK: Interfaces
 

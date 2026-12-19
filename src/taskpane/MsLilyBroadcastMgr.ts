@@ -2,7 +2,7 @@
  * class/manager for inter-pane communications using BroadcastChannel
  */
 
-import { MsLilyLogPriority, msl_LogConfig, msl_Log } from './MsLilyLogging';  
+import { MsLilyLogPriority, msl_LogConfig, msl_Log } from './MsLilyUtils';  
 
 // MARK: TYPES, CONST
 ///////
