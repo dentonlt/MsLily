@@ -1,6 +1,6 @@
-# MsLily2 [alpha2]
+# MsLily (v2) [alpha2]
 
-MsLily2  is a Word Add-in for people who work with music and write about music. The Add-in supports editing brief music snippets inside of Word using [lilypond](https://lilypond.org).
+MsLily(v2) is a Word Add-in for people who work with music and write about music. The Add-in supports editing brief music snippets inside of Word using [lilypond](https://lilypond.org).
 
 ![screenshot of MsLily2 on Word for Windows](SampleScreenshot_Desktop.png)
 
@@ -53,11 +53,9 @@ All being well, start the server. The first time this runs, it will make and pla
 
 `.\MsLily-alpha2-server.exe`
 
-
-
 # History
 
-This is a complete rewrite of [MsLily](https://www.dentonlt.com/mslily), the original VSTO-based Word Add-in that I wrote for performing the same tasks. V1 started in 2016 and it still works ... but Microsoft is moving away from VSTO. This rewrite is lighter, faster, and open source.
+This is a complete rewrite of [the original, VSTO-based Word Add-in I wrote for performing the same tasks](https://www.dentonlt.com/mslily). V1 started in 2016 and it still works ... but Microsoft is moving away from VSTO. This rewrite is lighter, faster, and open source.
 
 # Changes
 
@@ -77,3 +75,7 @@ I'll call the project 'beta' and make a proper release when the following are co
 # Contact
 
 The original MsLily project and contact details are best found via [dentonlt.com](https://www.dentonlt.com).
+
+## License
+
+See LICENSE.txt. MsLily (v2) is distributed under the MIT license.
