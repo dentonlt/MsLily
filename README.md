@@ -16,13 +16,15 @@ The Add-in provides:
 
 Currently tested and runs on Word for Windows and the Web (server .exe only tested on Windows at time of writing). The real intention is to run on Windows and Mac (Linux server + Word for Web is a bonus but likely).
 
+
 # Installing the Add-in, Building the Server
 
 **Install the Add-in**
 
-"Installing the Add-in to MS Word" means asking Word to accept `manifest.xml`. This project serves up the taskpane (from https://localhost:3000), so I sideload:
+This project serves the taskpane to Word from the local machine. "Installing the Add-in to MS Word" means asking Word to accept the `manifest.xml` which points back to the server on the local machine.
 
-1: [manually sideload to Office on the Web](https://learn.microsoft.com/en-us/office/dev/add-ins/testing/sideload-office-add-ins-for-testing):
+_Word on the Web_
+[manually sideload to Office on the Web](https://learn.microsoft.com/en-us/office/dev/add-ins/testing/sideload-office-add-ins-for-testing):
   - open [Word on the Web](https://word.cloud.microsoft/)
   - create a blank document
   - Ribbon -> Home -> Add-In -> More Settings -> Upload My Add-In
@@ -30,7 +32,8 @@ Currently tested and runs on Word for Windows and the Web (server .exe only test
   - All being well, start the server and press the MsLily button in the Home Ribbon:
     ![alt text](SampleScreenshot_WebRibbon.png)
 
-2: [sideload to Word for Windows Desktop via a shared folder](https://learn.microsoft.com/en-us/office/dev/add-ins/testing/create-a-network-shared-folder-catalog-for-task-pane-and-content-add-ins). This is my 'normal' method.
+_Word on Desktop (Windows)_
+[sideload to Word for Windows Desktop via a shared folder](https://learn.microsoft.com/en-us/office/dev/add-ins/testing/create-a-network-shared-folder-catalog-for-task-pane-and-content-add-ins). This is my 'normal' method.
 * From the MS instructions, follow _Share a Folder_ and then _Configure the Trust Manually_.
 
 
@@ -53,14 +56,17 @@ All being well, start the server. The first time this runs, it will make and pla
 
 `.\MsLily-alpha2-server.exe`
 
+
 # History
 
 This is a complete rewrite of [the original, VSTO-based Word Add-in I wrote for performing the same tasks](https://www.dentonlt.com/mslily). V1 started in 2016 and it still works ... but Microsoft is moving away from VSTO. This rewrite is lighter, faster, and open source.
 
+
 # Changes
 
 - Sept-Oct 2026: 'alpha1' - MsLily rewrite
-- Nov-Dec 2026: 'alpha2', code released via GitHub
+- Nov-Dec 2026: 'alpha2', - post to GitHub, pareparing for release
+
 
 # Upcoming
 
@@ -72,9 +78,11 @@ I'll call the project 'beta' and make a proper release when the following are co
 - ~~auto-preview of user's image~~
 - ~~auto-display lilypond error messages~~
 
+
 # Contact
 
 The original MsLily project and contact details are best found via [dentonlt.com](https://www.dentonlt.com).
+
 
 ## License
 
