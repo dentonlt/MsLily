@@ -7,7 +7,7 @@
   <Version>0.2.0.0</Version>
   <ProviderName>dentonlt.com</ProviderName>
   <DefaultLocale>en-US</DefaultLocale>
-  <DisplayName DefaultValue="MsLily2" />
+  <DisplayName DefaultValue="MsLily" />
   <Description DefaultValue="lilypond music editor for Word." />
   <IconUrl DefaultValue="https://localhost:3000/assets/icon-32.png?v=2" />
   <HighResolutionIconUrl DefaultValue="https://localhost:3000/assets/icon-64.png?v=2" />
