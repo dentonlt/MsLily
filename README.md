@@ -76,9 +76,11 @@ I'll call the project 'beta' and make a proper release when the following are co
 
 - ~~copy/paste-between-documents support~~
 - ~~error handling & messaging~~
-- installer for Windows Desktop
+- installer for Windows Desktop (including all the license attribution things)
 - ~~auto-preview of user's image~~
 - ~~auto-display lilypond error messages~~
+
+Note that formal developer/application certification are on the 'down the road' list ... so expect Windows Defender to complain.
 
 
 # Contact
