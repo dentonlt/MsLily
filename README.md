@@ -24,6 +24,7 @@ Currently tested and runs on Word for Windows and the Web (server .exe only test
 This project serves the taskpane to Word from the local machine. "Installing the Add-in to MS Word" means asking Word to accept the `manifest.xml` which points back to the server on the local machine.
 
 _Word on the Web_
+
 [manually sideload to Office on the Web](https://learn.microsoft.com/en-us/office/dev/add-ins/testing/sideload-office-add-ins-for-testing):
   - open [Word on the Web](https://word.cloud.microsoft/)
   - create a blank document
@@ -33,7 +34,8 @@ _Word on the Web_
     ![alt text](SampleScreenshot_WebRibbon.png)
 
 _Word on Desktop (Windows)_
-[sideload to Word for Windows Desktop via a shared folder](https://learn.microsoft.com/en-us/office/dev/add-ins/testing/create-a-network-shared-folder-catalog-for-task-pane-and-content-add-ins). This is my 'normal' method.
+
+[sideload to Word for Windows Desktop via a shared folder](https://learn.microsoft.com/en-us/office/dev/add-ins/testing/create-a-network-shared-folder-catalog-for-task-pane-and-content-add-ins).
 * From the MS instructions, follow _Share a Folder_ and then _Configure the Trust Manually_.
 
 
